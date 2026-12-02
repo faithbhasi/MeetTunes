@@ -4,6 +4,14 @@ All notable changes to MeetTunes. Each release is a git tag (`v0.1.0`, `v0.2.0`,
 version can be viewed or run with `git checkout v0.1.0`, and compared with
 `git diff v0.1.0 v0.2.0`. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.3.1] - 2026-12-02
+
+### Added
+- `MEETTUNES_BIND` in `docker-compose.yml` / `.env`: set `0.0.0.0` to reach the UI from other machines on your
+  network without editing the tracked compose file (default stays `127.0.0.1`).
+- README section for LAN use (password requirement, plain-HTTP note) and memory sizing (~1 GB, cap 2 GB).
+- `docker-compose.override.yml` is git-ignored, so local overrides never block `git pull`.
+
 ## [0.3.0] - 2026-12-02
 
 ### Changed
