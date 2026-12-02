@@ -103,6 +103,36 @@ without a real call. For real audio on Linux, run `docker/pulse-setup.sh` first 
 
 `docs/TEST-REPORT.md` lists every function exercised (including the GUI, control by control), the bugs found and fixed, and what is still unverified (real meeting products, real YouTube, Docker build).
 
+## Using it from another machine (home server / LAN)
+
+By default the UI is published on `127.0.0.1` only. To open it from your PC at `http://<server-ip>:7007`:
+
+```bash
+# in .env next to docker-compose.yml
+UI_PASSWORD=pick-a-real-password     # REQUIRED: without it anyone on the network can control the bot
+MEETTUNES_BIND=0.0.0.0
+```
+```bash
+docker compose up -d          # recreates the container with the new binding
+docker ps --filter name=meettunes   # should show 0.0.0.0:7007->7007/tcp
+```
+
+Log in with any username and the `UI_PASSWORD`. The login is plain HTTP: fine on a trusted LAN, but put a TLS
+reverse proxy in front before exposing it to the internet.
+
+**Memory:** plan for about 1 GB; the compose file caps the container at 2 GB (`mem_limit`). Idle plus a meeting with
+music measured about 580 MB; real Zoom/Teams/Meet pages can push Chromium to 0.8-1.2 GB, so do not set the limit (or
+`memswap_limit`) below ~1.5 GB or the bot may be killed mid-meeting. To change limits without editing the tracked
+file, use a `docker-compose.override.yml` (it is git-ignored):
+
+```yaml
+services:
+  meettunes:
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpus: 2
+```
+
 ## Versions
 
 Every release is tagged in git and described in [CHANGELOG.md](CHANGELOG.md). To look at or run an older version:
