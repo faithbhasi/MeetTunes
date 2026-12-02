@@ -15,11 +15,15 @@ import express from 'express';
  *              Join disabled until a name is typed, camera on / mic off toggles the bot must flip
  *   audio=1    mic only starts after the user clicks "Join Audio by Computer" (appears after joining, like Zoom)
  *   relobby=S  host moves the bot back to the lobby S s after join, readmits it 3 s later
+ *   leavehover=1  Leave only works while the mouse is near the bottom (Zoom's footer auto-hides)
+ *   leaveconfirm=1  Leave asks "Leave Meeting?" first; the meeting is only told we left after confirming
+ *   leaveconfirm=2  same, but the confirmation is a generic dialog with a differently-named button (stale selectors)
+ *   origsound=1  the audio menu (button #audio-menu) contains an "Original sound for musicians" checkbox
  *   shadow=1   chat lives in a shadow DOM (the in-page observer cannot see it; the text poller can)
  */
 const rooms = new Map();
 const room = (id) => {
-  if (!rooms.has(id)) rooms.set(id, { seq: 0, msgs: [] });
+  if (!rooms.has(id)) rooms.set(id, { seq: 0, msgs: [], left: false });
   return rooms.get(id);
 };
 
@@ -55,7 +59,9 @@ input,button,textarea{font:inherit;padding:8px 12px;margin:4px 0}#chat{border:1p
 <section id="meeting" hidden>
   <p>In meeting <b id="room"></b> as <b id="me"></b> &middot; mic level: <span id="mic-level">0</span> peak: <span id="mic-peak">0</span> &middot; track: <span id="mic-info"></span> <span id="mute-state"></span></p>
   <button id="unmute" hidden>Unmute</button> <button id="join-audio" hidden>Join Audio by Computer</button>
-  <button id="open-chat">Chat</button> <button id="leave" aria-label="Leave call">Leave</button>
+  <button id="open-chat">Chat</button> <button id="leave" aria-label="Leave call">Leave</button> <button id="audio-menu" hidden>^</button><div id="audio-pop" hidden><div id="orig" role="menuitemcheckbox" aria-checked="false">Original sound for musicians</div></div>
+  <button id="leave-confirm" hidden>Leave Meeting</button>
+  <div id="dlg" role="dialog" hidden style="border:1px solid #888;padding:8px;margin:6px 0"><span>Leave the meeting?</span> <button id="dlg-yes">Leave</button> <button id="dlg-no">Cancel</button></div>
   <div id="chat" hidden></div>
 </section>
 <section id="ended" hidden><span id="ended-text">You left the meeting.</span></section>
@@ -106,7 +112,15 @@ async function startMic() {
 }
 $('#unmute').onclick = () => { $('#unmute').hidden = true; $('#mute-state').textContent = 'live'; window.__muted = false; };
 $('#open-chat').onclick = () => { $('#chat').hidden = !$('#chat').hidden; };
-$('#leave').onclick = () => end('You left the meeting.');
+const goodbye = async () => { await fetch('/dev/mock/left?room=' + roomId, { method: 'POST' }); end('You left the meeting.'); };
+if (q.get('leavehover')) {
+  document.head.insertAdjacentHTML('beforeend', '<style>#leave{position:fixed;bottom:20px;left:50%;z-index:5}body:not(.hover) #leave{pointer-events:none;opacity:.2}</style>');
+  document.addEventListener('mousemove', (e) => document.body.classList.toggle('hover', e.clientY > innerHeight - 140));
+}
+$('#leave').onclick = () => { const c = q.get('leaveconfirm'); if (c === '2') $('#dlg').hidden = false; else if (c) $('#leave-confirm').hidden = false; else goodbye(); };
+if (q.get('origsound')) { $('#audio-menu').hidden = false; $('#audio-menu').onclick = () => { $('#audio-pop').hidden = !$('#audio-pop').hidden; };
+  $('#orig').onclick = () => { $('#orig').setAttribute('aria-checked', 'true'); window.__origsound = true; $('#audio-pop').hidden = true; }; }
+$('#leave-confirm').onclick = goodbye; $('#dlg-yes').onclick = goodbye; $('#dlg-no').onclick = () => { $('#dlg').hidden = true; };
 </script></main></body></html>`;
 
 const FRAME = `<!doctype html><html><body style="font:15px system-ui">${CHAT_HTML}<script>${CHAT_JS}
@@ -128,6 +142,8 @@ export function mockMeetingRouter() {
     rm.msgs.push(msg);
     res.json(msg);
   });
+  r.post('/mock/left', (req, res) => { room(String(req.query.room || 'default')).left = true; res.json({ ok: true }); });
+  r.get('/mock/left', (req, res) => res.json({ left: room(String(req.query.room || 'default')).left }));
   r.get('/mock/messages', (req, res) => res.json(room(String(req.query.room || 'default')).msgs));
   return r;
 }

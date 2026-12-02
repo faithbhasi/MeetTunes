@@ -284,6 +284,40 @@ t('self-test: the bot can see its own greeting (chat diagnostics endpoint)', asy
   await ensureIdle();
 });
 
+t('Leave behaves like a person: reveals the auto-hiding toolbar, confirms, and the meeting is told we left (no ghost participant)', async () => {
+  const rm = await joined('&leavehover=1&leaveconfirm=1');
+  assert.equal((await (await fetch(`${base}/dev/mock/left?room=${rm}`)).json()).left, false);
+  await post('/api/leave');
+  await until(() => state() === 'idle', { timeout: 25000, what: 'idle after leave' });
+  assert.equal((await (await fetch(`${base}/dev/mock/left?room=${rm}`)).json()).left, true, 'the meeting must have received a proper leave, not just a closed browser');
+  await noChromium('browser gone after leave');
+});
+
+t('Leave: a confirmation dialog with a differently-named button (stale selectors) is still confirmed', async () => {
+  const rm = await joined('&leavehover=1&leaveconfirm=2');
+  await post('/api/leave');
+  await until(() => state() === 'idle', { timeout: 25000, what: 'idle after leave' });
+  assert.equal((await (await fetch(`${base}/dev/mock/left?room=${rm}`)).json()).left, true, 'proper leave through a generic dialog');
+});
+
+t('music mode: the client\'s own "original sound" switch is found in the audio menu and turned on', async () => {
+  await joined('&origsound=1');
+  await until(() => srv.bot.session.page.evaluate(() => window.__origsound === true), { timeout: 15000, what: 'original sound switched on' });
+  assert.equal(await srv.bot.session.page.evaluate(() => document.querySelector('#orig').getAttribute('aria-checked')), 'true');
+  await ensureIdle();
+});
+
+t('music mode: a client without such a switch is left alone (nothing clicked, UI is told)', async () => {
+  const notices = [];
+  const on = (m) => notices.push(m);
+  srv.bot.session.on('notice', on);
+  await joined();
+  await until(() => notices.some((m) => /Music mode/.test(m)), { timeout: 15000, what: 'music mode notice' });
+  srv.bot.session.off('notice', on);
+  assert.ok(notices.some((m) => /no original-sound switch/.test(m)), notices.join(' | '));
+  await ensureIdle();
+});
+
 t('Leave works even while a stuck page operation holds the input lock', async () => {
   await joined();
   srv.bot.session._exclusive(() => new Promise(() => {}), 120000).catch(() => {}); // never finishes (until its own 120 s timeout)

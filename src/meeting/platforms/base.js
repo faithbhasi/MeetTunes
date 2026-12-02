@@ -1,5 +1,5 @@
 import { sleep } from '../../util.js';
-import { clickFirst, deepMerge, fillFirst, isVisible, pollUntil } from '../helpers.js';
+import { clickFirst, deepMerge, fillFirst, findVisible, isVisible, pollUntil } from '../helpers.js';
 
 /**
  * A Platform knows how to drive one meeting product's *web client*: pre-join screen, lobby, in-meeting
@@ -9,6 +9,22 @@ import { clickFirst, deepMerge, fillFirst, isVisible, pollUntil } from '../helpe
  * Selector lists use Playwright selector syntax (text=, :has-text(), css). The `chat.message|sender|text|time`
  * entries are evaluated with document.querySelectorAll inside the page, so those must be plain CSS.
  */
+/** Confirmation buttons in a generic dialog/menu: used after we clicked the client's Leave, whatever the client calls its buttons. */
+export const GENERIC_LEAVE_CONFIRM = ['[role="dialog"] button:has-text("Leave")', '[role="alertdialog"] button:has-text("Leave")', '[role="menu"] [role="menuitem"]:has-text("Leave")'];
+
+/** Switches that mean "original sound / music mode" and are currently OFF (clicking them turns the mode on). */
+export const GENERIC_MUSIC_MODE = [
+  'text=/turn on original sound/i',
+  '[role="menuitemcheckbox"][aria-checked="false"]:has-text("Original sound")',
+  '[role="switch"][aria-checked="false"]:has-text("Original sound")',
+  '[role="checkbox"][aria-checked="false"]:has-text("Original sound")',
+  '[role="menuitemcheckbox"][aria-checked="false"]:has-text("Music mode")',
+  '[role="switch"][aria-checked="false"]:has-text("Music mode")',
+  '[role="checkbox"][aria-checked="false"]:has-text("Music mode")',
+  '[role="switch"][aria-checked="false"]:has-text("High fidelity")',
+  '[role="checkbox"][aria-checked="false"]:has-text("High fidelity")',
+];
+
 export class Platform {
   static id = 'generic';
   static label = 'Generic web meeting';
@@ -32,7 +48,9 @@ export class Platform {
     leave: ['button[aria-label*="Leave" i]', 'button[aria-label*="Hang up" i]', 'button:has-text("Leave")'],
     unmute: [],
     unmuteKey: '', // keyboard shortcut that un-mutes, only used when the Unmute button is visibly still there
-    leaveConfirm: [], // second click some clients need after Leave ("Leave Meeting")
+    // The client's own "original sound / music mode" switch: `open` shows the audio menu that contains it.
+    musicMode: { open: [], enable: GENERIC_MUSIC_MODE },
+    leaveConfirm: GENERIC_LEAVE_CONFIRM, // second click some clients need after Leave ("Leave Meeting")
     chat: { open: [], message: '', sender: '', text: '', time: '', idAttr: '', input: [], send: [] },
   };
 
@@ -177,12 +195,55 @@ export class Platform {
     return false;
   }
 
-  async leave(page) {
-    await clickFirst(page, this.sel.leave, { timeout: 2000 });
-    if (this.sel.leaveConfirm.length) {
-      await sleep(600);
-      await clickFirst(page, this.sel.leaveConfirm, { timeout: 2000 });
+  /**
+   * Best effort: switch on the client's own "original sound for musicians" / music mode, if it offers one. Returns
+   * 'switched on' or 'not found'. The menu is only opened through `sel.musicMode.open` and closed again with Escape.
+   */
+  async enableMusicMode(page) {
+    const mm = this.sel.musicMode;
+    if (!mm || !mm.enable.length) return 'not found';
+    let opened = false;
+    let el = await findVisible(page, mm.enable);
+    if (!el && mm.open.length && (await clickFirst(page, mm.open, { timeout: 1500 }))) {
+      opened = true;
+      await sleep(500);
+      el = await findVisible(page, mm.enable);
     }
-    await sleep(500);
+    let result = 'not found';
+    if (el) {
+      result = (await el.click({ timeout: 2000 }).then(() => true, () => false)) ? 'switched on' : 'not found';
+      await sleep(300);
+    }
+    if (opened) await page.keyboard.press('Escape').catch(() => {});
+    return result;
+  }
+
+  /** Meeting toolbars (Zoom's footer) hide themselves when the mouse is idle; a click on a hidden toolbar does nothing. */
+  async revealToolbar(page) {
+    const v = page.viewportSize();
+    if (v) await page.mouse.move(v.width / 2, v.height - 30, { steps: 4 }).catch(() => {});
+    await sleep(250);
+  }
+
+  /**
+   * Leave the call the way a person would (reveal the toolbar, click Leave, confirm), so the client tells the meeting
+   * we left - closing the browser instead leaves a "ghost" participant behind for a minute or more.
+   * Returns true once the in-call UI is gone.
+   */
+  async leave(page) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await this.revealToolbar(page);
+      await clickFirst(page, this.sel.leave, { timeout: 2000 });
+      if (this.sel.leaveConfirm.length) {
+        await pollUntil(() => isVisible(page, this.sel.leaveConfirm), { timeout: 2000, interval: 150 });
+        await clickFirst(page, this.sel.leaveConfirm, { timeout: 2000 });
+      }
+      const gone = await pollUntil(async () => !(await isVisible(page, this.sel.inMeeting)), { timeout: 5000, interval: 300 });
+      if (gone) {
+        await sleep(800); // let the client's "I left" message reach the server before the browser goes away
+        return true;
+      }
+    }
+    return false;
   }
 }

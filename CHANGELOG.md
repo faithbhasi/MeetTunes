@@ -4,6 +4,24 @@ All notable changes to MeetTunes. Each release is a git tag (`v0.1.0`, `v0.2.0`,
 version can be viewed or run with `git checkout v0.1.0`, and compared with
 `git diff v0.1.0 v0.2.0`. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.5.0] - 2026-12-02
+
+### Fixed
+- **Leave left a "ghost" participant.** The bot closed its browser without the meeting being told it left (the old
+  bot stayed listed, muted, next to the new one). Leave now behaves like a person: it reveals the auto-hiding toolbar,
+  clicks Leave, clicks the confirmation (Zoom's "Leave Meeting", or any "Leave" button in a dialog/menu), checks that
+  the call UI is gone (retrying once) and waits a moment so the client can tell the server, and only then closes the
+  browser. The log says whether the leave was clean. Tests: auto-hiding toolbar + confirmation, and a confirmation
+  dialog with differently-named buttons (fails without the generic-dialog fallback).
+
+### Added
+- **Music mode ("original sound for musicians") for every app** (`MUSIC_MODE`, default on): (1) voice processing off
+  in the browser (already so), plus voice isolation off, 48 kHz stereo; (2) for WebRTC clients (Meet, Teams, Webex,
+  Slack) the Opus SDP is rewritten to stereo, 256 kbit/s, no DTX - verified against a real `RTCPeerConnection` in
+  Chromium; (3) best effort: the client's own original-sound / music-mode switch is turned on when found (Zoom's audio
+  menu is opened for it). The UI chat panel reports the outcome. The in-app switch could not be checked against real
+  Zoom/Webex/Teams pages.
+
 ## [0.4.0] - 2026-12-02
 
 Second round of fixes from the real Zoom meeting (audio worked, chat reading and Leave did not, bot joined muted).

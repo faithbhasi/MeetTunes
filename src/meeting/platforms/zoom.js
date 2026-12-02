@@ -1,4 +1,4 @@
-import { Platform } from './base.js';
+import { Platform, GENERIC_LEAVE_CONFIRM } from './base.js';
 import { deepMerge } from '../helpers.js';
 
 export class Zoom extends Platform {
@@ -20,11 +20,13 @@ export class Zoom extends Platform {
     leave: ['button.footer__leave-btn', 'button[aria-label="Leave"]'],
     // The footer button says "unmute my microphone" while muted and "mute my microphone" while live ("*=unmute" never matches the latter).
     unmute: ['button[aria-label="unmute my microphone"]', 'button.join-audio-container__btn[aria-label*="unmute" i]', 'button.footer-button__button[aria-label*="unmute" i]', 'button[aria-label="Unmute"]', 'button[aria-label*="unmute my" i]'],
+    // The arrow next to the microphone button opens the audio menu ("Original Sound" lives there where the client has it).
+    musicMode: { open: ['#audioOptionMenu', 'button[aria-label*="audio settings" i]', 'button[aria-label*="audio controls" i]', 'button[aria-label*="more audio" i]'] },
     unmuteKey: 'Alt+A', // Zoom's own mute/unmute shortcut
     // Pre-join preview: join with the microphone ON (the preview remembers the last choice, often "muted").
     micOn: ['button#preview-audio-control-button[aria-label*="unmute" i]', 'button[aria-label="Unmute"]'],
     // Zoom asks to confirm after the footer "Leave" button.
-    leaveConfirm: ['button:has-text("Leave Meeting")', 'button:has-text("Leave meeting")'],
+    leaveConfirm: ['button.leave-meeting-options__btn:has-text("Leave")', 'button:has-text("Leave Meeting")', ...GENERIC_LEAVE_CONFIRM],
     chat: {
       open: ['button[aria-label*="open the chat panel" i]', 'button[aria-label="chat"]', '#foot-bar button[aria-label*="chat" i]', 'button:has-text("Chat")'],
       message: '.chat-item__chat-info, .chat-message__container',
