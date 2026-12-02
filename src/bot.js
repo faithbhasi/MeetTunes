@@ -85,6 +85,7 @@ export class MeetTunes extends EventEmitter {
       this._wasPlaying = false;
       this._chatEntry({ kind: 'system', sender: 'MeetTunes', text: `Left meeting: ${reason}` });
     });
+    this.session.on('notice', (text) => this._chatEntry({ kind: 'system', sender: 'MeetTunes', text }));
     this.session.on('chat', (m) => this._onChat(m).catch((e) => log.error(`chat handler failed: ${e.stack || e}`)));
 
     this.idleTimer = setInterval(() => this._idleCheck(), 30000);

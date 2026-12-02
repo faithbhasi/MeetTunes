@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { config } from '../config.js';
@@ -8,10 +9,22 @@ import { assertSafeUrl } from '../audio/netguard.js';
 import { createPlatform } from './platforms/index.js';
 import { observerInitScript } from './chatObserver.js';
 import { framesOf, findVisible } from './helpers.js';
+import { CommandCounter, visibleCommandLines, chatProbe } from './cmdPoll.js';
 
 const log = getLog('meeting');
 const VIEWPORT = { width: 1280, height: 800 };
 const MAX_CHAT_QUEUE = 20;
+const SELF_TEST_MARKER = 'MeetTunes is here'; // part of the greeting the bot posts right after joining
+
+/** Reject after `ms` so one stuck browser call can never wedge the bot (the call itself may keep running). */
+const withTimeout = (p, ms, what = 'operation') =>
+  new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`${what} timed out`)), ms);
+    Promise.resolve(p).then(
+      (v) => (clearTimeout(t), resolve(v)),
+      (e) => (clearTimeout(t), reject(e)),
+    );
+  });
 
 /**
  * Meeting clients apply echo-cancellation / noise-suppression / AGC to the microphone, which turns music
@@ -59,6 +72,11 @@ export class MeetingSession extends EventEmitter {
     this.monitor = null;
     this.chatArmed = false;
     this.joinedOnce = false;
+    this.counter = new CommandCounter();
+    this.chatPoll = null;
+    this.selfTestTimer = null;
+    this.polling = false;
+    this.warnedPoll = false;
     this.closing = false;
     this.info = { state: 'idle', detail: '', platform: null, url: null, displayName: null, since: Date.now(), chatMode: null, error: null };
   }
@@ -110,6 +128,8 @@ export class MeetingSession extends EventEmitter {
       this.joinedOnce = true;
       this._set('joined', 'In the meeting', { chatMode: this.chatArmed ? 'armed' : 'unavailable' });
       this._startMonitor(gen);
+      this._startChatPoll(gen);
+      this.selfTestTimer = setTimeout(() => this._selfTest(gen).catch(() => {}), 8000);
     } catch (e) {
       if (gen !== this.gen) throw e; // superseded; someone else owns the state now
       const cancelled = this.abort?.signal.aborted;
@@ -175,6 +195,7 @@ export class MeetingSession extends EventEmitter {
 
   async _armChat() {
     for (const f of framesOf(this.page)) await f.evaluate(() => window.__mtArm?.()).catch(() => {});
+    await this._baselinePoll();
     this.chatArmed = true;
   }
 
@@ -227,8 +248,9 @@ export class MeetingSession extends EventEmitter {
    * shares ONE mouse and keyboard. Run those one at a time, or a click on "Unmute" can land in the middle of
    * typing a chat reply and steal its focus.
    */
-  _exclusive(fn) {
-    const run = this.lock.then(fn);
+  _exclusive(fn, timeoutMs = 20000) {
+    // The timeout keeps one hung page call from blocking chat replies and Leave forever.
+    const run = this.lock.then(() => withTimeout(fn(), timeoutMs, 'page operation'));
     this.lock = run.catch(() => {});
     return run;
   }
@@ -238,7 +260,7 @@ export class MeetingSession extends EventEmitter {
     return this._exclusive(async () => {
       if (this.state !== 'joined' || !this.page) return false;
       await this.platform.joinAudio(this.page);
-      return this.platform.ensureMicOn(this.page);
+      return this.platform.ensureMicLive(this.page, { tries: 2 });
     });
   }
 
@@ -247,11 +269,18 @@ export class MeetingSession extends EventEmitter {
     if (!(await this.platform.openChat(this.page))) return false;
     await sleep(500);
     for (const f of framesOf(this.page)) await f.evaluate(() => window.__mtRebaseline?.()).catch(() => {});
+    await this._baselinePoll();
     return true;
   }
 
   async leave(reason = 'Left the meeting') {
-    if (this.state === 'idle' || this.closing) return;
+    if (this.state === 'idle') return;
+    if (this.closing) {
+      // An earlier Leave is stuck closing the browser: pressing it again forces the browser down.
+      log.warn('leave pressed again while the browser is still closing - killing it');
+      await this._forceKillBrowser();
+      return;
+    }
     if (this.abort && !this.joinedOnce && ['starting', 'joining', 'lobby'].includes(this.state)) {
       // Still joining: cancel and tear the browser down so a stuck navigation can't delay it.
       this.abort.abort();
@@ -259,10 +288,13 @@ export class MeetingSession extends EventEmitter {
       return;
     }
     this._set('leaving', 'Leaving...');
-    try {
-      if (this.page && !this.page.isClosed()) await this._exclusive(() => this.platform.leave(this.page));
-    } catch {
-      /* ignore */
+    const page = this.page;
+    if (page && !page.isClosed()) {
+      // Click the client's Leave button politely (serialised with other page input), but never wait long for it:
+      // a stuck chat or monitor operation must not keep the bot in the call.
+      const polite = this._exclusive(() => this.platform.leave(page), 8000).then(() => true, () => false);
+      const done = await Promise.race([polite, sleep(3000).then(() => false)]);
+      if (!done) await withTimeout(this.platform.leave(page), 4000, 'leave click').catch(() => {});
     }
     await this._cleanup(reason);
   }
@@ -286,7 +318,21 @@ export class MeetingSession extends EventEmitter {
     this.context = null;
     this.page = null;
     this.chatArmed = false;
-    if (ctx) await ctx.close().catch(() => {});
+    clearInterval(this.chatPoll);
+    clearTimeout(this.selfTestTimer);
+    this.chatPoll = this.selfTestTimer = null;
+    if (!ctx) return;
+    // A wedged Chromium must not leave the bot "in the meeting" forever: give it a few seconds, then kill it.
+    const closed = await Promise.race([ctx.close().then(() => true, () => true), sleep(6000).then(() => false)]);
+    if (!closed) {
+      log.warn('the browser did not close in time - killing it');
+      await this._forceKillBrowser();
+    }
+  }
+
+  /** Best effort: SIGKILL every Chromium process that uses our profile directory. */
+  _forceKillBrowser() {
+    return new Promise((resolve) => execFile('pkill', ['-9', '-f', '--', `--user-data-dir=${config.profileDir}`], () => resolve()));
   }
 
   // ---- chat -----------------------------------------------------------------------------------
@@ -302,6 +348,9 @@ export class MeetingSession extends EventEmitter {
       this.warnedGeneric = true;
       log.warn(`${this.info.platform}: chat read through the generic fallback (the platform's chat selectors did not match). Commands work, but the sender may be unknown (so ALLOWLIST cannot match). Use Live view / the selectors override to tune it.`);
     }
+    // The text poller may already have delivered this very command (both readers see the same message).
+    const first = m.text.split('\n')[0].trim();
+    if (first.startsWith(this.getPrefix()) && !this.counter.acceptFromObserver(first)) return;
     // Ignore echoes of what the bot itself posted.
     const lines = m.text.split('\n').map((l) => l.trim());
     if (this.recentSent.length && lines.every((l) => this.recentSent.includes(l))) return;
@@ -371,6 +420,75 @@ export class MeetingSession extends EventEmitter {
   async setPrefix(prefix) {
     if (!this.page) return;
     for (const f of framesOf(this.page)) await f.evaluate((p) => window.__mtSetPrefix?.(p), prefix).catch(() => {});
+    this.counter.reset(); // lines are counted per prefix
+    await this._baselinePoll(prefix);
+  }
+
+  // ---- second chat reader: visible text (see cmdPoll.js) --------------------------------------------
+  async _visibleLines(prefix) {
+    const out = [];
+    let any = false;
+    for (const f of framesOf(this.page)) {
+      const r = await withTimeout(f.evaluate(visibleCommandLines, prefix), 3000, 'chat text read').catch(() => null);
+      if (Array.isArray(r)) {
+        any = true;
+        out.push(...r);
+      }
+    }
+    return any ? out : null;
+  }
+
+  /** Whatever is on screen now is history. */
+  async _baselinePoll(prefix = this.getPrefix()) {
+    if (!this.page || this.page.isClosed()) return;
+    const lines = await this._visibleLines(prefix);
+    if (lines) this.counter.baseline(lines);
+  }
+
+  _startChatPoll(gen) {
+    if (!config.browser.chatPollMs) return;
+    this.chatPoll = setInterval(() => this._pollChat(gen).catch(() => {}), config.browser.chatPollMs);
+  }
+
+  async _pollChat(gen) {
+    if (gen !== this.gen || this.polling || this.state !== 'joined' || !this.page || this.page.isClosed()) return;
+    this.polling = true;
+    try {
+      const lines = await this._visibleLines(this.getPrefix());
+      if (!lines || gen !== this.gen) return;
+      for (const text of this.counter.fresh(lines)) {
+        if (this.recentSent.includes(text)) continue;
+        if (!this.warnedPoll) {
+          this.warnedPoll = true;
+          log.info('chat: a command was read from the visible page text (the in-page chat reader had not reported it). Sender is unknown for those, so ALLOWLIST cannot match them.');
+        }
+        this.emit('chat', { sender: '', text, mode: 'poll' });
+      }
+    } finally {
+      this.polling = false;
+    }
+  }
+
+  /** Can the bot see its own greeting in the page? If not, it cannot read anybody else's messages either. */
+  async chatDiagnostics(marker = SELF_TEST_MARKER) {
+    if (!this.page || this.page.isClosed()) throw new Error('No browser is running');
+    const frames = [];
+    for (const f of framesOf(this.page)) {
+      const probe = await withTimeout(f.evaluate(chatProbe, marker), 3000, 'chat probe').catch((e) => ({ error: e.message }));
+      frames.push({ ...probe, url: probe.url || f.url().slice(0, 100) });
+    }
+    return { platform: this.platform?.id, state: this.state, chatArmed: this.chatArmed, prefix: this.getPrefix(), frames };
+  }
+
+  async _selfTest(gen) {
+    if (gen !== this.gen || this.state !== 'joined') return;
+    const report = await this.chatDiagnostics();
+    log.info(`chat self-test: ${JSON.stringify(report.frames)}`);
+    if (!report.frames.some((f) => f.sawOwnMessage)) {
+      const msg = 'Chat check: the bot cannot see its own greeting in the meeting page, so it may not be able to read commands. Open Live view and make sure the chat panel is open (details: server log, or /api/debug/chat).';
+      log.warn(msg);
+      this.emit('notice', msg);
+    }
   }
 
   // ---- live view / remote control / diagnostics ------------------------------------------------

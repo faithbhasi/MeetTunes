@@ -254,6 +254,46 @@ t('host mutes the bot on purpose: bot does not fight it until music starts again
   await until(() => srv.bot.session.page.evaluate(() => window.__muted === false), { timeout: 15000, what: 'unmute when music starts' });
 });
 
+// ---- second chat reader (visible text) + robust leave ---------------------------------------------------------------
+t('chat inside a shadow DOM (in-page observer blind): commands still work, each runs exactly once', async () => {
+  const rm = await joined('&shadow=1');
+  for (const v of [31, 32]) {
+    await say(rm, 'Alice', `#volume ${v}`);
+    await until(async () => (await botMsgs(rm)).some((t) => t === `Volume ${v}%`), { timeout: 12000, what: `reply to volume ${v} via the text reader` });
+  }
+  await sleep(4500); // several poll + observer cycles: nothing may be executed twice
+  const replies = (await botMsgs(rm)).filter((t) => /^Volume 3[12]%$/.test(t));
+  assert.deepEqual(replies, ['Volume 31%', 'Volume 32%']);
+  await ensureIdle();
+});
+
+t('both readers see the same message in normal markup: it still runs exactly once', async () => {
+  const rm = await joined();
+  await say(rm, 'Bob', '#volume 41');
+  await until(() => srv.bot.player.mixer.volume === 41, { timeout: 12000, what: 'volume 41' });
+  await sleep(4500);
+  assert.equal((await botMsgs(rm)).filter((t) => t === 'Volume 41%').length, 1);
+  await ensureIdle();
+});
+
+t('self-test: the bot can see its own greeting (chat diagnostics endpoint)', async () => {
+  await joined('&shadow=1');
+  let r;
+  await until(async () => ((r = await (await fetch(`${base}/api/debug/chat`)).json()), r.frames.some((f) => f.sawOwnMessage)), { timeout: 8000, what: 'the greeting is visible to the chat reader' });
+  assert.ok(r.frames.some((f) => f.shadowHosts >= 1), 'the probe also looks inside shadow roots');
+  await ensureIdle();
+});
+
+t('Leave works even while a stuck page operation holds the input lock', async () => {
+  await joined();
+  srv.bot.session._exclusive(() => new Promise(() => {}), 120000).catch(() => {}); // never finishes (until its own 120 s timeout)
+  const t0 = Date.now();
+  await post('/api/leave');
+  await until(() => state() === 'idle', { timeout: 20000, what: 'idle after leave with a wedged lock' });
+  assert.ok(Date.now() - t0 < 15000, `left in ${Date.now() - t0} ms`);
+  await noChromium('browser gone after leave');
+});
+
 async function level(ms) {
   return srv.bot.session.page.evaluate(async (ms) => {
     let m = 0; const end = Date.now() + ms;

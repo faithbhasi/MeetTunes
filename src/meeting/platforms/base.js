@@ -31,6 +31,8 @@ export class Platform {
     ended: ['text=/meeting (has )?ended|you.ve been removed|you were removed|call ended/i'],
     leave: ['button[aria-label*="Leave" i]', 'button[aria-label*="Hang up" i]', 'button:has-text("Leave")'],
     unmute: [],
+    unmuteKey: '', // keyboard shortcut that un-mutes, only used when the Unmute button is visibly still there
+    leaveConfirm: [], // second click some clients need after Leave ("Leave Meeting")
     chat: { open: [], message: '', sender: '', text: '', time: '', idAttr: '', input: [], send: [] },
   };
 
@@ -121,8 +123,13 @@ export class Platform {
     await sleep(1500);
     // Zoom asks "Join Audio by Computer" only after you are in; without it the bot has no microphone at all.
     // One immediate try; if the prompt shows up later, the monitor clicks it (see MeetingSession._startMonitor).
+    // Join unmuted: connect audio, then keep clicking Unmute until the button is gone (the toolbar can still be
+    // settling right after joining, so one click is not enough).
     await this.joinAudio(ctx.page);
-    await this.ensureMicOn(ctx.page);
+    await pollUntil(async () => {
+      await this.joinAudio(ctx.page);
+      return this.ensureMicLive(ctx.page, { tries: 1 });
+    }, { timeout: 8000, interval: 700, signal: ctx.signal });
     await this.openChat(ctx.page);
     await sleep(1200); // let any chat history render so it is baselined, not replayed as commands
   }
@@ -134,6 +141,27 @@ export class Platform {
 
   async ensureMicOn(page) {
     return this.sel.unmute.length ? clickFirst(page, this.sel.unmute, { timeout: 2000 }) : false;
+  }
+
+  /**
+   * Un-mute and CHECK that it worked: the client's Unmute button must be gone afterwards. Returns true when the mic is
+   * live (or there is nothing to un-mute), false when it is still muted after `tries` attempts.
+   */
+  async ensureMicLive(page, { tries = 3 } = {}) {
+    const stillMuted = () => isVisible(page, this.sel.unmute);
+    if (!this.sel.unmute.length) return true;
+    for (let i = 0; i < tries; i++) {
+      if (!(await stillMuted())) return true;
+      await clickFirst(page, this.sel.unmute, { timeout: 2000 });
+      await pollUntil(async () => !(await stillMuted()), { timeout: 1500, interval: 150 });
+      if (!(await stillMuted())) return true;
+      // Last resort: the client's own shortcut - only because the Unmute button is still visibly there (so we are muted).
+      if (i === tries - 1 && this.sel.unmuteKey) {
+        await page.keyboard.press(this.sel.unmuteKey).catch(() => {});
+        await pollUntil(async () => !(await stillMuted()), { timeout: 1500, interval: 150 });
+      }
+    }
+    return !(await stillMuted());
   }
 
   async chatReady(page) {
@@ -151,6 +179,10 @@ export class Platform {
 
   async leave(page) {
     await clickFirst(page, this.sel.leave, { timeout: 2000 });
+    if (this.sel.leaveConfirm.length) {
+      await sleep(600);
+      await clickFirst(page, this.sel.leaveConfirm, { timeout: 2000 });
+    }
     await sleep(500);
   }
 }

@@ -148,6 +148,7 @@ export async function createServer({ bot, port = config.port, host = config.host
   }));
   api.post('/remote', wrap((req) => bot.session.remote(req.body)));
   api.get('/debug/dom', wrap(() => bot.session.diagnostics()));
+  api.get('/debug/chat', wrap(() => bot.session.chatDiagnostics()));
 
   // player transport
   api.post('/player/play', wrap((req) => {

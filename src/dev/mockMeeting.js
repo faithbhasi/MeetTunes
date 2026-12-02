@@ -15,6 +15,7 @@ import express from 'express';
  *              Join disabled until a name is typed, camera on / mic off toggles the bot must flip
  *   audio=1    mic only starts after the user clicks "Join Audio by Computer" (appears after joining, like Zoom)
  *   relobby=S  host moves the bot back to the lobby S s after join, readmits it 3 s later
+ *   shadow=1   chat lives in a shadow DOM (the in-page observer cannot see it; the text poller can)
  */
 const rooms = new Map();
 const room = (id) => {
@@ -24,7 +25,7 @@ const room = (id) => {
 
 const CHAT_JS = `
 const q = new URLSearchParams(location.search); const roomId = q.get('room') || 'default'; const legacy = q.get('legacy') === '1';
-let last = 0; const $ = (s) => document.querySelector(s);
+let last = 0; const $ = (s) => document.querySelector(s) || (window.__shadow && window.__shadow.querySelector(s));
 function render(m) {
   const d = document.createElement('div');
   if (legacy) { d.className = 'x-row'; d.innerHTML = '<b class="x-n"></b> <i class="x-t"></i>'; d.querySelector('.x-n').textContent = m.who; d.querySelector('.x-t').textContent = m.text; }
@@ -87,7 +88,7 @@ $('#join').onclick = async () => {
   if (num('relobby')) setTimeout(async () => { $('#meeting').hidden = true; $('#lobby').hidden = false; await new Promise(r => setTimeout(r, 3000)); $('#lobby').hidden = true; $('#meeting').hidden = false; }, num('relobby') * 1000);
   if (num('closechat')) setInterval(() => { $('#chat').hidden = true; }, num('closechat') * 1000);
   if (q.get('frame')) { $('#chat').innerHTML = '<iframe id="chatframe" style="width:100%;height:340px;border:0" src="/dev/mock-chat-frame?room=' + roomId + '&me=' + encodeURIComponent(me) + '&legacy=' + (legacy ? 1 : 0) + '"></iframe>'; }
-  else { $('#chat').innerHTML = ${JSON.stringify(CHAT_HTML)}; $('#chat-send').onclick = () => send(me);
+  else { if (q.get('shadow')) { window.__shadow = $('#chat').attachShadow({ mode: 'open' }); window.__shadow.innerHTML = '<style>.who,.body,.ts{display:block}</style>' + ${JSON.stringify(CHAT_HTML)}; } else $('#chat').innerHTML = ${JSON.stringify(CHAT_HTML)}; $('#chat-send').onclick = () => send(me);
     $('#chat-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(me); } }); poll = setInterval(load, 300); load(); }
   if (q.get('audio')) { $('#join-audio').hidden = false; $('#join-audio').onclick = () => { $('#join-audio').hidden = true; startMic(); }; } else startMic();
 };
