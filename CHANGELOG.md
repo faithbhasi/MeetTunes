@@ -4,6 +4,13 @@ All notable changes to MeetTunes. Each release is a git tag (`v0.1.0`, `v0.2.0`,
 version can be viewed or run with `git checkout v0.1.0`, and compared with
 `git diff v0.1.0 v0.2.0`. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.3.2] - 2026-12-02
+
+### Fixed
+- **Docker build failed** at `useradd -m -u 1001 mt` because the Playwright base image already has a user with
+  UID 1001. The `mt` user now gets any free UID (nothing depends on a specific one: PulseAudio's runtime dir uses
+  `id -u`, and ownership is set by name).
+
 ## [0.3.1] - 2026-12-02
 
 ### Added
