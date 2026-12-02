@@ -136,3 +136,43 @@ test('rebaseline treats whatever is on screen as history', { skip }, async () =>
   assert.deepEqual(got.map((m) => m.text).filter((t) => /one$/.test(t)), ['#play new one']);
   await page.close();
 });
+
+// Real-world failure (Zoom web client): the message *container* selector still matches, but the text selector is
+// stale. The container "owned" the text, so the generic scan skipped it and nobody's commands were ever read.
+const STALE_TEXT = { message: '.chat-item__chat-info', sender: '.chat-item__sender', text: '.old-text-class', time: '', idAttr: '' };
+
+test('REGRESSION: container selector matches but text selector is stale - generic scan still reads the command', { skip }, async () => {
+  const { page, got } = await mkPage(STALE_TEXT, '');
+  await arm(page);
+  await add(page, '<div class="chat-item__chat-info"><div class="chat-item__sender">Faith Bhasi</div><div class="bubble"><p>#help</p></div></div>');
+  await sleep(500);
+  assert.deepEqual(got.map((m) => m.text), ['#help']);
+  await page.close();
+});
+
+test('a command with a clickable link keeps the whole line (text split across inline elements)', { skip }, async () => {
+  const { page, got } = await mkPage(STALE_TEXT, '');
+  await arm(page);
+  await add(page, '<div class="chat-item__chat-info"><div class="bubble"><span>#play <a href="https://youtu.be/abc">https://youtu.be/abc</a></span></div></div>');
+  await sleep(500);
+  assert.deepEqual(got.map((m) => m.text), ['#play https://youtu.be/abc']);
+  await page.close();
+});
+
+test('generic scan: a link inside a command is not cut off even with no selectors at all', { skip }, async () => {
+  const { page, got } = await mkPage({ message: '', sender: '', text: '', time: '', idAttr: '' }, '');
+  await arm(page);
+  await add(page, '<div class="row"><b>Sam</b><div class="b"><p>#play <a href="x">https://example.org/a.mp3</a> now</p></div></div>');
+  await sleep(500);
+  assert.deepEqual(got.map((m) => m.text), ['#play https://example.org/a.mp3 now']);
+  await page.close();
+});
+
+test('spec-owned messages are still not double-reported when the text selector works', { skip }, async () => {
+  const { page, got } = await mkPage(SPEC, '');
+  await arm(page);
+  await add(page, msg('Alice', '#next'));
+  await sleep(2000);
+  assert.equal(got.length, 1);
+  await page.close();
+});

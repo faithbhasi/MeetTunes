@@ -19,6 +19,7 @@ export function chatObserverInit(spec) {
   function collectSpec() {
     const sp = S.spec;
     const out = [];
+    S.ownedEls = new Set(); // containers the selectors actually extracted text from (the generic scan leaves those alone)
     if (!sp.message) return out;
     let nodes;
     try {
@@ -42,6 +43,7 @@ export function chatObserverInit(spec) {
       const t = sp.text ? (el.matches(sp.text) ? el : el.querySelector(sp.text)) : el;
       const body = t ? textOf(t) : '';
       if (!body) continue;
+      S.ownedEls.add(el);
       const time = sp.time ? ((el.querySelector(sp.time) || {}).textContent || '').trim() : '';
       let id = null;
       if (sp.idAttr) {
@@ -54,8 +56,12 @@ export function chatObserverInit(spec) {
   }
 
   /**
-   * Safety net for when the platform selectors are stale: any text node that starts with the command prefix.
-   * Text that lives inside an element the platform selector already owns is skipped (no double reports).
+   * Safety net for when the platform selectors are stale: any text that starts with the command prefix.
+   * Skipped only when the platform selectors really extracted that message already (no double reports). A container
+   * that matches while its text selector is stale does NOT count as handled - that was how a changed Zoom/Teams
+   * markup made the bot deaf to every command.
+   * The whole visible line is reported, not just the first text fragment, so "#play <link>" keeps its link even
+   * though chat clients split it into several inline elements.
    */
   function collectGeneric() {
     const out = [];
@@ -67,14 +73,29 @@ export function chatObserverInit(spec) {
       if (!s || s.indexOf(S.spec.prefix) !== 0) continue;
       const p = n.parentElement;
       if (!p || p.closest('input,textarea,script,style,[contenteditable="true"],[contenteditable=""],[role="textbox"]')) continue;
-      let owned = false;
+      let owner = null;
       try {
-        owned = !!(S.spec.message && p.closest(S.spec.message));
+        owner = S.spec.message ? p.closest(S.spec.message) : null;
       } catch (e) {
         /* invalid selector override: treat as not owned */
       }
-      if (owned) continue;
-      out.push({ sender: '', text: s.split('\n')[0], key: 'g\u0001' + s });
+      if (owner && S.ownedEls && S.ownedEls.has(owner)) continue;
+      // Widen to the single visible line this fragment belongs to (stops at the first ancestor with several lines).
+      let el = p;
+      for (let i = 0; i < 6 && el.parentElement && el.parentElement !== document.body; i++) {
+        const up = textOf(el.parentElement);
+        if (up.indexOf('\n') !== -1 || up.indexOf(s) !== 0) break;
+        el = el.parentElement;
+      }
+      const line = textOf(el).split('\n')[0] || s;
+      let sender = '';
+      try {
+        const so = owner && S.spec.sender ? owner.querySelector(S.spec.sender) : null;
+        if (so) sender = textOf(so);
+      } catch (e) {
+        /* ignore */
+      }
+      out.push({ sender, text: line, key: 'g\u0001' + line });
     }
     return out;
   }

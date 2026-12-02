@@ -48,6 +48,7 @@ export class MeetingSession extends EventEmitter {
     this.lock = Promise.resolve(); // see _exclusive()
     this.queued = 0;
     this.recentSent = [];
+    this.warnedGeneric = false;
   }
 
   reset() {
@@ -297,6 +298,10 @@ export class MeetingSession extends EventEmitter {
       return;
     }
     if (!m.text) return;
+    if (m.mode === 'generic' && !this.warnedGeneric) {
+      this.warnedGeneric = true;
+      log.warn(`${this.info.platform}: chat read through the generic fallback (the platform's chat selectors did not match). Commands work, but the sender may be unknown (so ALLOWLIST cannot match). Use Live view / the selectors override to tune it.`);
+    }
     // Ignore echoes of what the bot itself posted.
     const lines = m.text.split('\n').map((l) => l.trim());
     if (this.recentSent.length && lines.every((l) => this.recentSent.includes(l))) return;
