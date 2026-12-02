@@ -1,6 +1,13 @@
 #!/bin/sh
 set -eu
 
+# PulseAudio's socket lives in $XDG_RUNTIME_DIR. It must be set HERE, in the entrypoint's own environment: the setup
+# script runs as a child process, so anything it exports is lost, and then node/pactl/pacat/Chromium would look for
+# the socket somewhere else ("pa_context_connect() failed: Connection refused").
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-$(id -u)}"
+mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+export PULSE_SERVER="${PULSE_SERVER:-unix:$XDG_RUNTIME_DIR/pulse/native}"
+
 # 1. virtual audio devices (music sink -> virtual microphone)
 /app/docker/pulse-setup.sh
 

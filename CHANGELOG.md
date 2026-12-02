@@ -4,6 +4,28 @@ All notable changes to MeetTunes. Each release is a git tag (`v0.1.0`, `v0.2.0`,
 version can be viewed or run with `git checkout v0.1.0`, and compared with
 `git diff v0.1.0 v0.2.0`. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.3.3] - 2026-12-02
+
+Found on a real Zoom meeting with the Docker image.
+
+### Fixed
+- **No audio in Docker ("pa_context_connect() failed: Connection refused").** PulseAudio's socket lives in
+  `$XDG_RUNTIME_DIR`, which `pulse-setup.sh` exported only inside its own process. The app then looked for the socket
+  somewhere else and the meeting heard nothing. `docker/entrypoint.sh` now exports it (and `PULSE_SERVER`) itself, so
+  node, `pactl`, `pacat` and Chromium all find the same server. Reproduced and verified through the real entrypoint:
+  before `audio.ok = false` with exactly that error, after `audio.ok = true`.
+- **The bot could send chat messages but never read them (commands typed in Zoom were ignored).** When a platform's
+  message *container* selector still matched but its *text* selector had gone stale, the generic fallback skipped the
+  text as "already handled" and nothing was reported. The fallback now skips only messages the selectors really
+  extracted.
+- **`#play <link>` lost its link in the generic fallback**: chat clients split a line into several inline elements and
+  only the first fragment (`#play`) was reported. The whole visible line is now reported. A sender is taken from the
+  platform's sender selector when it matches.
+- A one-time warning is logged when the generic fallback is in use, so stale selectors are visible.
+
+### Tests
+- Unit tests: 100 -> 105 (4 observer regressions for the above, 1 entrypoint guard).
+
 ## [0.3.2] - 2026-12-02
 
 ### Fixed

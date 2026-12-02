@@ -255,3 +255,11 @@ test('default web UI port is 7007 (and PORT still overrides it)', async () => {
   assert.equal(run({}), '7007');
   assert.equal(run({ PORT: '8123' }), '8123');
 });
+
+test('docker entrypoint exports XDG_RUNTIME_DIR itself before starting PulseAudio (children lose a script-local export)', () => {
+  const sh = fs.readFileSync(new URL('../../docker/entrypoint.sh', import.meta.url), 'utf8');
+  const exportAt = sh.indexOf('export XDG_RUNTIME_DIR');
+  const setupAt = sh.indexOf('pulse-setup.sh');
+  assert.ok(exportAt > -1 && setupAt > -1 && exportAt < setupAt, 'XDG_RUNTIME_DIR must be exported by the entrypoint before pulse-setup.sh runs');
+  assert.match(sh, /exec node/, 'node must be started from the same environment (exec, no subshell)');
+});
