@@ -20,7 +20,7 @@ COPY docker ./docker
 RUN chmod +x docker/*.sh
 
 # Run as an unprivileged user (PulseAudio refuses to run as root, and it is safer anyway).
-RUN useradd -m -u 1001 mt && mkdir -p /data /music && chown -R mt:mt /data /music /app
+RUN useradd -m mt && mkdir -p /data /music && chown -R mt:mt /data /music /app
 USER mt
 
 ENV NODE_ENV=production \
