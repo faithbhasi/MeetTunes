@@ -2,11 +2,14 @@ import { Platform, GENERIC_LEAVE_CONFIRM, GENERIC_MUSIC_MODE } from './base.js';
 import { deepMerge } from '../helpers.js';
 
 // The arrow next to the microphone button, and the "More" button of the footer.
-const AUDIO_CARET = ['#audioOptionMenu', 'button[aria-label*="audio settings" i]', 'button[aria-label*="audio controls" i]', 'button[aria-label*="more audio" i]'];
+const AUDIO_CARET = ['#audioOptionMenu', 'button[aria-label*="audio settings" i]', 'button[aria-label*="audio controls" i]', 'button[aria-label*="more audio" i]', 'button[aria-label*="audio option" i]', 'button.join-audio-container__btn + button', '.join-audio-container button:not([aria-label*="mute" i])'];
 const MORE_BUTTON = ['button[aria-label="More" i]', 'button[aria-label*="more meeting controls" i]', '#moreButton'];
-const SETTINGS_ITEM = ['[role="menuitem"]:has-text("Audio settings")', '[role="menuitem"]:has-text("Settings")', 'li:has-text("Audio settings")', 'a:has-text("Audio settings")'];
+const SETTINGS_ITEM = ['[role="menuitem"]:has-text("Audio settings")', '[role="menuitem"]:has-text("Settings")', 'li:has-text("Audio settings")', 'a:has-text("Audio settings")', 'button:has-text("Audio settings")', 'text=/^\\s*Audio settings\\s*$/i'];
 // Only inside a dialog: the footer also has an "Audio" (mute) button that must never be clicked here.
-const AUDIO_TAB = ['[role="dialog"] [role="tab"]:has-text("Audio")', '.zm-modal [role="tab"]:has-text("Audio")', '[role="dialog"] button:text-is("Audio")', '[role="dialog"] li:text-is("Audio")', '[role="dialog"] a:text-is("Audio")'];
+// Zoom's Settings window: sidebar General / Video / Audio / Statistics / About. The xpath finds the "Audio" entry through
+// its siblings: the smallest block that holds all of them and exactly one "Audio" - the footer button is never inside it.
+export const SETTINGS_SIDEBAR_AUDIO = 'xpath=//*[normalize-space(text())="Audio"][ancestor::*[count(.//*[normalize-space(text())="General" or normalize-space(text())="Video" or normalize-space(text())="Statistics" or normalize-space(text())="About"])>=3 and count(.//*[normalize-space(text())="Audio"])=1]]';
+const AUDIO_TAB = [SETTINGS_SIDEBAR_AUDIO, '[role="tab"]:has-text("Audio")', '[role="tab"][aria-label*="audio" i]', '[role="dialog"] [role="tab"]:has-text("Audio")', '.zm-modal [role="tab"]:has-text("Audio")', '[role="dialog"] button:text-is("Audio")', '[role="dialog"] li:text-is("Audio")', '[role="dialog"] a:text-is("Audio")'];
 // Zoom's "Microphone modes": Noise removal (default) / Personalized audio isolation / Original sound for musicians.
 const ORIGINAL_SOUND = ['[role="dialog"] label:has-text("Original sound for musicians")', '[role="dialog"] [role="radio"]:has-text("Original sound")', '.zm-modal label:has-text("Original sound for musicians")', '[role="dialog"] :text-is("Original sound for musicians")'];
 
@@ -32,6 +35,10 @@ export class Zoom extends Platform {
     // The arrow next to the microphone button opens the audio menu ("Original Sound" lives there where the client has it).
     musicMode: {
       paths: [
+        // Zoom Web App, as Zoom documents it: arrow next to Mute -> Audio settings -> Audio tab -> Audio Profile ->
+        // Background noise suppression = "Browser built-in noise suppression". Zoom then stops its own noise removal
+        // (which strips everything but voice) and leaves it to the browser, whose noise suppression MeetTunes keeps off.
+        [AUDIO_CARET, SETTINGS_ITEM, AUDIO_TAB, { label: 'Background noise suppression', choose: 'Browser built-in noise suppression' }],
         [AUDIO_CARET, GENERIC_MUSIC_MODE], // "Turn on Original Sound" straight in the microphone menu
         [AUDIO_CARET, SETTINGS_ITEM, AUDIO_TAB, ORIGINAL_SOUND], // microphone menu -> Audio settings -> Microphone modes
         [MORE_BUTTON, SETTINGS_ITEM, AUDIO_TAB, ORIGINAL_SOUND], // More -> Settings -> Audio -> Microphone modes
