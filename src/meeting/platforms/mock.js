@@ -1,4 +1,4 @@
-import { Platform, GENERIC_LEAVE_CONFIRM } from './base.js';
+import { Platform, GENERIC_LEAVE_CONFIRM, GENERIC_MUSIC_MODE } from './base.js';
 import { deepMerge } from '../helpers.js';
 
 /** A tiny fake meeting site served by MeetTunes itself (/dev/mock-meeting). Used for tests and demos. */
@@ -21,7 +21,12 @@ export class MockMeeting extends Platform {
     ended: ['#ended:not([hidden])', 'text=/meeting has ended|you were removed|host denied/i'],
     leave: ['#leave'],
     leaveConfirm: ['#leave-confirm', ...GENERIC_LEAVE_CONFIRM],
-    musicMode: { open: ['#audio-menu'] },
+    musicMode: {
+      paths: [
+        [['#audio-menu'], GENERIC_MUSIC_MODE],
+        [['#audio-menu'], ['[role="menuitem"]:has-text("Audio settings")'], ['[role="dialog"] [role="tab"]:has-text("Audio")'], ['[role="dialog"] label:has-text("Original sound for musicians")']],
+      ],
+    },
     unmute: ['#unmute'],
     audioJoin: ['#join-audio'],
     chat: {

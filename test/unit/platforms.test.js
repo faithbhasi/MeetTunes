@@ -53,3 +53,14 @@ test('Zoom: Leave is confirmed, joins unmuted (pre-join + toolbar), and "unmute"
   assert.ok(z.sel.unmute.some((s) => /unmute/i.test(s)));
   assert.equal(z.sel.unmuteKey, 'Alt+A');
 });
+
+test('Zoom music-mode routes target the labels of Zoom\'s "Microphone modes" and never click the footer "Audio" button', () => {
+  const z = createPlatform('https://us05web.zoom.us/j/12345678901?pwd=abc');
+  const routes = z.sel.musicMode.paths;
+  assert.ok(routes.length >= 2);
+  const flat = JSON.stringify(routes);
+  assert.match(flat, /Original sound for musicians/);
+  const audioTabSteps = routes.flatMap((r) => r.filter((step) => step.some((s) => /:(text-is|has-text)\("Audio"\)/.test(s))));
+  assert.ok(audioTabSteps.length > 0);
+  for (const step of audioTabSteps) for (const sel of step) assert.match(sel, /dialog|zm-modal/, `scoped to the settings dialog: ${sel}`);
+});

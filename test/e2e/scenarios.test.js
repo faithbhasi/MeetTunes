@@ -13,6 +13,7 @@ const skip = e2eSupported() || false;
 let env, srv, base, tmp, n = 0;
 
 const post = (p, body) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }).then(async (r) => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
+const FIDELITY_HZ = [40, 60, 100, 200, 1000, 8000];
 const room = () => `s${++n}`;
 const say = (rm, who, text) => post('/dev/mock/chat', { room: rm, who, text });
 const msgs = async (rm) => (await fetch(`${base}/dev/mock/messages?room=${rm}`)).json();
@@ -32,6 +33,7 @@ before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mt-sc-'));
   fs.mkdirSync(path.join(tmp, 'music'));
   makeTone(path.join(tmp, 'music', 'alpha.mp3'), 440, 40);
+  for (const f of FIDELITY_HZ) makeTone(path.join(tmp, 'music', `hz${f}.mp3`), f, 30);
   env = await startAudioEnv();
   Object.assign(process.env, { AUDIO_SINK: 'pulse', DATA_DIR: path.join(tmp, 'data'), MUSIC_DIR: path.join(tmp, 'music'), ALLOW_MOCK_MEETING: '1', HEADLESS: 'false', JOIN_TIMEOUT_SEC: '8', MONITOR_INTERVAL_MS: '600', DEFAULT_VOLUME: '80' });
   const { createServer } = await import('../../src/server.js');
@@ -307,14 +309,38 @@ t('music mode: the client\'s own "original sound" switch is found in the audio m
   await ensureIdle();
 });
 
-t('music mode: a client without such a switch is left alone (nothing clicked, UI is told)', async () => {
+t('music mode: multi-step route like Zoom (menu -> Audio settings -> Audio tab -> radio), footer "Audio" never clicked, dialog closed afterwards', async () => {
+  await joined('&origsound=3');
+  await until(() => srv.bot.session.page.evaluate(() => window.__origsound === true), { timeout: 20000, what: 'original sound radio clicked' });
+  await until(() => srv.bot.session.page.evaluate(() => document.querySelector('#settings').hidden), { timeout: 8000, what: 'settings dialog closed again' });
+  assert.equal(await srv.bot.session.page.evaluate(() => window.__footerClicks), 0, 'the footer Audio (mute) button was not touched');
+  assert.equal(await srv.bot.session.page.evaluate(() => window.__muted !== true), true, 'still unmuted');
+  await ensureIdle();
+});
+
+t('music mode: a menu without the option is left alone, and the UI is told which controls the bot saw there', async () => {
+  const notices = [];
+  const on = (m) => notices.push(m);
+  srv.bot.session.on('notice', on);
+  await joined('&origsound=2');
+  await until(() => notices.some((m) => /Music mode/.test(m)), { timeout: 15000, what: 'music mode notice' });
+  srv.bot.session.off('notice', on);
+  const n = notices.find((m) => /Music mode/.test(m));
+  assert.match(n, /no original-sound option/);
+  assert.match(n, /Controls seen:.*Noise removal.*Personalized audio isolation/, n);
+  assert.equal(await srv.bot.session.page.evaluate(() => window.__origsound === true), false, 'nothing was switched');
+  assert.equal(await srv.bot.session.page.evaluate(() => window.__muted !== true), true, 'still unmuted');
+  await ensureIdle();
+});
+
+t('music mode: a client with no audio menu at all is left alone', async () => {
   const notices = [];
   const on = (m) => notices.push(m);
   srv.bot.session.on('notice', on);
   await joined();
   await until(() => notices.some((m) => /Music mode/.test(m)), { timeout: 15000, what: 'music mode notice' });
   srv.bot.session.off('notice', on);
-  assert.ok(notices.some((m) => /no original-sound switch/.test(m)), notices.join(' | '));
+  assert.ok(notices.some((m) => /no original-sound option/.test(m)), notices.join(' | '));
   await ensureIdle();
 });
 

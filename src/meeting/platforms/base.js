@@ -1,5 +1,5 @@
 import { sleep } from '../../util.js';
-import { clickFirst, deepMerge, fillFirst, findVisible, isVisible, pollUntil } from '../helpers.js';
+import { clickFirst, deepMerge, fillFirst, findVisible, framesOf, isVisible, pollUntil } from '../helpers.js';
 
 /**
  * A Platform knows how to drive one meeting product's *web client*: pre-join screen, lobby, in-meeting
@@ -48,8 +48,8 @@ export class Platform {
     leave: ['button[aria-label*="Leave" i]', 'button[aria-label*="Hang up" i]', 'button:has-text("Leave")'],
     unmute: [],
     unmuteKey: '', // keyboard shortcut that un-mutes, only used when the Unmute button is visibly still there
-    // The client's own "original sound / music mode" switch: `open` shows the audio menu that contains it.
-    musicMode: { open: [], enable: GENERIC_MUSIC_MODE },
+    // Routes to the client's own "original sound / music mode" switch (see enableMusicMode). Default: the switch is already visible.
+    musicMode: { paths: [[GENERIC_MUSIC_MODE]] },
     leaveConfirm: GENERIC_LEAVE_CONFIRM, // second click some clients need after Leave ("Leave Meeting")
     chat: { open: [], message: '', sender: '', text: '', time: '', idAttr: '', input: [], send: [] },
   };
@@ -196,26 +196,65 @@ export class Platform {
   }
 
   /**
-   * Best effort: switch on the client's own "original sound for musicians" / music mode, if it offers one. Returns
-   * 'switched on' or 'not found'. The menu is only opened through `sel.musicMode.open` and closed again with Escape.
+   * Best effort: switch on the client's own "original sound for musicians" / music mode. `sel.musicMode.paths` is a list
+   * of routes; a route is a list of steps and a step is a list of alternative selectors, clicked in order (e.g. open the
+   * audio menu -> Audio settings -> Audio tab -> "Original sound for musicians"). The first route that completes wins.
+   * Returns { result: 'switched on' | 'not found', seen } - `seen` lists the controls that were visible where the best
+   * route stopped, so a stale route can be fixed from the UI notice / log instead of by guessing.
    */
   async enableMusicMode(page) {
-    const mm = this.sel.musicMode;
-    if (!mm || !mm.enable.length) return 'not found';
-    let opened = false;
-    let el = await findVisible(page, mm.enable);
-    if (!el && mm.open.length && (await clickFirst(page, mm.open, { timeout: 1500 }))) {
-      opened = true;
-      await sleep(500);
-      el = await findVisible(page, mm.enable);
+    const routes = (this.sel.musicMode && this.sel.musicMode.paths) || [];
+    let seen = null;
+    let bestDepth = 0;
+    for (const route of routes) {
+      let done = 0;
+      for (const step of route) {
+        const el = await pollUntil(() => findVisible(page, step), { timeout: 1500, interval: 150 });
+        if (!el) break;
+        if (!(await el.click({ timeout: 2000 }).then(() => true, () => false))) break;
+        done++;
+        await sleep(600);
+      }
+      const ok = done === route.length && route.length > 0;
+      if (!ok && done > bestDepth) {
+        bestDepth = done;
+        seen = await this.visibleControls(page);
+      }
+      await this.closeOverlays(page);
+      if (ok) return { result: 'switched on', seen: null };
     }
-    let result = 'not found';
-    if (el) {
-      result = (await el.click({ timeout: 2000 }).then(() => true, () => false)) ? 'switched on' : 'not found';
-      await sleep(300);
+    return { result: 'not found', seen };
+  }
+
+  /** Labels of the visible buttons / menu items / tabs / switches (what a person could click right now). */
+  async visibleControls(page) {
+    const out = new Set();
+    for (const f of framesOf(page)) {
+      const labels = await f
+        .evaluate(() => {
+          const sel = 'button,[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=tab],[role=radio],[role=checkbox],[role=switch],[role=option],label,a';
+          const res = [];
+          for (const e of document.querySelectorAll(sel)) {
+            const r = e.getBoundingClientRect();
+            if (r.width < 2 || r.height < 2) continue;
+            const t = (e.getAttribute('aria-label') || e.innerText || '').replace(/\s+/g, ' ').trim();
+            if (t && t.length <= 60) res.push(t);
+          }
+          return res;
+        })
+        .catch(() => []);
+      for (const l of labels) out.add(l);
     }
-    if (opened) await page.keyboard.press('Escape').catch(() => {});
-    return result;
+    return [...out].slice(0, 60);
+  }
+
+  /** Close menus / settings dialogs we opened (Escape, then a visible Close button). */
+  async closeOverlays(page) {
+    await page.keyboard.press('Escape').catch(() => {});
+    await sleep(200);
+    await clickFirst(page, ['[role="dialog"] button[aria-label*="close" i]', '.zm-modal button[aria-label*="close" i]', 'button.zm-modal-close'], { timeout: 800 });
+    await page.keyboard.press('Escape').catch(() => {});
+    await sleep(200);
   }
 
   /** Meeting toolbars (Zoom's footer) hide themselves when the mouse is idle; a click on a hidden toolbar does nothing. */

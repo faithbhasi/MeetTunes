@@ -1,5 +1,14 @@
-import { Platform, GENERIC_LEAVE_CONFIRM } from './base.js';
+import { Platform, GENERIC_LEAVE_CONFIRM, GENERIC_MUSIC_MODE } from './base.js';
 import { deepMerge } from '../helpers.js';
+
+// The arrow next to the microphone button, and the "More" button of the footer.
+const AUDIO_CARET = ['#audioOptionMenu', 'button[aria-label*="audio settings" i]', 'button[aria-label*="audio controls" i]', 'button[aria-label*="more audio" i]'];
+const MORE_BUTTON = ['button[aria-label="More" i]', 'button[aria-label*="more meeting controls" i]', '#moreButton'];
+const SETTINGS_ITEM = ['[role="menuitem"]:has-text("Audio settings")', '[role="menuitem"]:has-text("Settings")', 'li:has-text("Audio settings")', 'a:has-text("Audio settings")'];
+// Only inside a dialog: the footer also has an "Audio" (mute) button that must never be clicked here.
+const AUDIO_TAB = ['[role="dialog"] [role="tab"]:has-text("Audio")', '.zm-modal [role="tab"]:has-text("Audio")', '[role="dialog"] button:text-is("Audio")', '[role="dialog"] li:text-is("Audio")', '[role="dialog"] a:text-is("Audio")'];
+// Zoom's "Microphone modes": Noise removal (default) / Personalized audio isolation / Original sound for musicians.
+const ORIGINAL_SOUND = ['[role="dialog"] label:has-text("Original sound for musicians")', '[role="dialog"] [role="radio"]:has-text("Original sound")', '.zm-modal label:has-text("Original sound for musicians")', '[role="dialog"] :text-is("Original sound for musicians")'];
 
 export class Zoom extends Platform {
   static id = 'zoom';
@@ -21,7 +30,13 @@ export class Zoom extends Platform {
     // The footer button says "unmute my microphone" while muted and "mute my microphone" while live ("*=unmute" never matches the latter).
     unmute: ['button[aria-label="unmute my microphone"]', 'button.join-audio-container__btn[aria-label*="unmute" i]', 'button.footer-button__button[aria-label*="unmute" i]', 'button[aria-label="Unmute"]', 'button[aria-label*="unmute my" i]'],
     // The arrow next to the microphone button opens the audio menu ("Original Sound" lives there where the client has it).
-    musicMode: { open: ['#audioOptionMenu', 'button[aria-label*="audio settings" i]', 'button[aria-label*="audio controls" i]', 'button[aria-label*="more audio" i]'] },
+    musicMode: {
+      paths: [
+        [AUDIO_CARET, GENERIC_MUSIC_MODE], // "Turn on Original Sound" straight in the microphone menu
+        [AUDIO_CARET, SETTINGS_ITEM, AUDIO_TAB, ORIGINAL_SOUND], // microphone menu -> Audio settings -> Microphone modes
+        [MORE_BUTTON, SETTINGS_ITEM, AUDIO_TAB, ORIGINAL_SOUND], // More -> Settings -> Audio -> Microphone modes
+      ],
+    },
     unmuteKey: 'Alt+A', // Zoom's own mute/unmute shortcut
     // Pre-join preview: join with the microphone ON (the preview remembers the last choice, often "muted").
     micOn: ['button#preview-audio-control-button[aria-label*="unmute" i]', 'button[aria-label="Unmute"]'],

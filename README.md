@@ -113,10 +113,20 @@ Meeting apps process the microphone for *speech*, which ruins music. MeetTunes w
    switched off for the bot's microphone, in stereo at 48 kHz.
 2. **WebRTC apps - Google Meet, Teams, Webex, Slack huddles (`MUSIC_MODE=true`):** the Opus audio codec is asked for
    stereo, 256 kbit/s and no discontinuous transmission (which would cut quiet passages).
-3. **The app's own switch (best effort):** after joining, MeetTunes looks for the client's "Original sound" / "Music
-   mode" switch (Zoom: the arrow next to the microphone) and turns it on. The UI chat panel tells you whether it found
-   one. Zoom's web client does its own audio processing outside WebRTC, and not every web client offers the switch;
-   if yours has it in its audio settings, enable it once through **Live view**. Set `MUSIC_MODE=false` to turn 2 and 3 off.
+3. **The app's own microphone mode (best effort):** this is the one that fixes "no bass / thin music" in Zoom, whose
+   own noise removal (default: "Noise removal - Auto") treats music as noise. After joining, MeetTunes follows
+   routes to the client's "Original sound for musicians" option (Zoom: microphone menu, or Settings -> Audio ->
+   Microphone modes) and the UI chat panel says whether it worked. If the route does not match your client, the
+   notice lists the controls the bot saw (also `GET /api/debug/ui`), and you can fix it without code through
+   `SELECTORS_FILE` (a route is a list of steps; a step is a list of alternative selectors, clicked in order):
+   ```json
+   { "zoom": { "musicMode": { "paths": [[["button#audio-arrow"], ["text=Audio settings"], ["[role=dialog] >> text=Audio"], ["[role=dialog] >> text=Original sound for musicians"]]] } } }
+   ```
+   Not every web client offers such a mode; if yours does not, pick it once by hand through **Live view**. Set
+   `MUSIC_MODE=false` to turn layers 2 and 3 off.
+
+   The bot's own audio chain is measured flat from 40 Hz to 8 kHz (end-to-end test), so thin music in a meeting is the
+   meeting app's processing, not MeetTunes.
 
 ## Using it from another machine (home server / LAN)
 
@@ -186,8 +196,9 @@ the remaining limitations (e.g. chat display names are not authentication).
 * **Google Meet says you can't join.** Sign in a dedicated Google account via Live view once.
 * **YouTube errors.** Update yt-dlp (restart the container), try `SEARCH_PROVIDER=soundcloud`, paste direct links,
   use the local library, or supply `YTDLP_COOKIES`.
-* **Music sounds thin/choppy to others.** The meeting product's own audio processing; in Zoom enable
-  "Original sound" for the bot's audio, in Teams use the music-optimised mic mode if the tenant offers it.
+* **Music sounds thin / no bass to others.** That is the meeting app's own audio processing (the bot's chain is flat
+  from 40 Hz; see *Music quality*). Check the "Music mode" message in the UI chat panel after joining: it says whether
+  the app's original-sound option was selected, or which controls the bot saw instead.
 * **Chromium crashes.** Keep `shm_size: 1gb` (compose) and enough RAM.
 
 ## Layout
