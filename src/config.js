@@ -7,7 +7,7 @@ const int = (v, d) => (Number.isFinite(parseInt(v, 10)) ? parseInt(v, 10) : d);
 const dataDir = path.resolve(env.DATA_DIR || './data');
 
 export const config = {
-  port: int(env.PORT, 3000),
+  port: int(env.PORT, 7007),
   host: env.HOST || '0.0.0.0',
   /** HTTP basic-auth password for the web UI. Empty = no auth (only do that on localhost!). */
   uiPassword: env.UI_PASSWORD || '',

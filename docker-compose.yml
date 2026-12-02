@@ -6,7 +6,8 @@ services:
     restart: unless-stopped
     ports:
       # Bound to localhost by default. Put a reverse proxy with TLS in front before exposing it.
-      - "127.0.0.1:3000:3000"
+      # Host port 7007 (rarely used by other apps); change it with MEETTUNES_PORT=xxxx in .env or the shell.
+      - "127.0.0.1:${MEETTUNES_PORT:-7007}:7007"
     environment:
       UI_PASSWORD: "${UI_PASSWORD:-}"      # strongly recommended if the port is reachable by others
       BOT_NAME: "${BOT_NAME:-MeetTunes}"

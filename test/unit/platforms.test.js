@@ -15,7 +15,7 @@ test('detects each supported platform from typical invite links', () => {
   assert.equal(id('https://acme.webex.com/acme/j.php?MTID=m123'), 'webex');
   assert.equal(id('https://app.slack.com/huddle/T012AB3C4/C012AB3C4'), 'slack');
   assert.equal(id('https://whereby.com/some-room'), 'generic');
-  assert.equal(id('http://localhost:3000/dev/mock-meeting?room=1'), 'mock');
+  assert.equal(id('http://localhost:7007/dev/mock-meeting?room=1'), 'mock');
 });
 
 test('does not mistake lookalike hosts for real platforms', () => {

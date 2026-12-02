@@ -25,9 +25,9 @@ const withHost = (host) => new Promise((resolve, reject) => {
 
 test('rebinding hostnames are rejected, localhost / IPs / ALLOWED_HOSTS accepted', async () => {
   assert.equal(await withHost('evil.attacker.net'), 403);
-  assert.equal(await withHost('evil.attacker.net:3000'), 403);
-  assert.equal(await withHost('127.0.0.1:3000'), 200);
-  assert.equal(await withHost('localhost:3000'), 200);
-  assert.equal(await withHost('[::1]:3000'), 200);
+  assert.equal(await withHost('evil.attacker.net:7007'), 403);
+  assert.equal(await withHost('127.0.0.1:7007'), 200);
+  assert.equal(await withHost('localhost:7007'), 200);
+  assert.equal(await withHost('[::1]:7007'), 200);
   assert.equal(await withHost('bot.example.org'), 200);
 });

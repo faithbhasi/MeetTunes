@@ -21,7 +21,7 @@ mkdir -p music                  # optional: drop mp3/flac/... files here
 docker compose up --build
 ```
 
-Open <http://localhost:3000>, then:
+Open <http://localhost:7007> (the port is `7007`, chosen because few other apps use it; to publish a different one set `MEETTUNES_PORT=8123` in `.env`), then:
 
 1. Paste the meeting invite link and choose the bot's **display name**.
 2. Click **Join meeting**. If the meeting has a lobby/waiting room, admit the bot.
@@ -64,7 +64,7 @@ Keyboard: `Space` play/pause, `Shift+←/→` previous/next.
 | Variable | Default | Meaning |
 |---|---|---|
 | `UI_PASSWORD` | *(empty)* | HTTP basic-auth password for the UI (any username). **Set it.** |
-| `PORT` / `HOST` | `3000` / `0.0.0.0` | Listen address |
+| `PORT` / `HOST` | `7007` / `0.0.0.0` | Listen address |
 | `BOT_NAME` | `MeetTunes` | Default display name |
 | `COMMAND_PREFIX` | `#` | Chat command prefix |
 | `COMMAND_ALLOWLIST` | *(everyone)* | Comma-separated display names allowed to use commands |

@@ -10,7 +10,7 @@ signed into meetings (and possibly into a Google/Slack account). Treat the UI li
 | Web UI user (password) | Fully | Everything: join meetings, drive the bot's browser (Live view), upload files |
 | **Meeting participants** | **No** | Type chat commands, paste links, choose any display name |
 | Meeting page / music sites | No | Run in Chromium; send metadata (titles, thumbnails) that the UI renders |
-| Other web pages in the operator's browser | No | May try CSRF / WebSocket hijack / DNS rebinding against `localhost:3000` |
+| Other web pages in the operator's browser | No | May try CSRF / WebSocket hijack / DNS rebinding against `localhost:7007` |
 
 ## Findings from the hardening passes (all fixed, each covered by a test)
 
