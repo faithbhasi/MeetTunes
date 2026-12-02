@@ -83,6 +83,7 @@ Keyboard: `Space` play/pause, `Shift+←/→` previous/next.
 | `COMMANDS_PER_10S` / `COMMANDS_GLOBAL_PER_10S` | `8` / `20` | Chat command rate limits (per sender / everyone) |
 | `YTDLP_TIMEOUT_SEC` / `YTDLP_CONCURRENCY` | `45` / `3` | yt-dlp timeout and parallelism |
 | `MONITOR_INTERVAL_MS` | `4000` | How often the meeting state is checked |
+| `CHAT_POLL_MS` | `1500` | How often the bot also reads the page's visible text for chat commands (second reader, independent of chat selectors; `0` = off) |
 | `MUSIC_DIR`, `DATA_DIR` | `/music`, `/data` | Library / settings + browser profile |
 
 Persisted in `/data`: settings and the Chromium profile, so a Google/Slack sign-in made through Live view survives restarts.
@@ -151,6 +152,14 @@ the remaining limitations (e.g. chat display names are not authentication).
 
 ## Troubleshooting
 
+* **Chat commands are ignored.** The bot reads chat two ways: through the platform's chat markup (knows the sender) and
+  by reading the page's visible text for lines that start with the command prefix (works whatever the markup). About
+  8 s after joining, the bot checks that it can see its own greeting; if not, a "Chat check" notice appears in the UI
+  chat panel. `GET /api/debug/chat` shows what each frame can see. Commands read from visible text have no sender, so
+  `COMMAND_ALLOWLIST` cannot match them.
+* **Leave does not leave.** Pressing **Leave** clicks the client's own Leave (and confirms it where needed), never waits
+  more than a few seconds on a stuck page, and kills the browser if it will not close. Pressing it a second time
+  forces the browser down.
 * **Bot can't get past the join screen / chat commands do nothing on a platform.** Open **Live view** and
   finish the step by hand. Then open `/api/debug/dom` (also linked in Live view): it shows, per frame, how many
   chat messages the selectors match plus the DOM. Put corrected selectors in a JSON file and set `SELECTORS_FILE`:

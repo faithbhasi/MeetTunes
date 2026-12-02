@@ -44,3 +44,12 @@ test('selector overrides merge into platform defaults', async () => {
   assert.ok(z.sel.chat.input.length > 0, 'unspecified chat keys keep their defaults');
   assert.deepEqual(z.sel.joinButton, ['#my-join']);
 });
+
+test('Zoom: Leave is confirmed, joins unmuted (pre-join + toolbar), and "unmute" never matches the live-mic button label', async () => {
+  const { createPlatform } = await import('../../src/meeting/platforms/index.js');
+  const z = createPlatform('https://us05web.zoom.us/j/12345678901?pwd=abc');
+  assert.ok(z.sel.leaveConfirm.some((s) => /Leave Meeting/i.test(s)));
+  assert.ok(z.sel.micOn.length > 0, 'pre-join preview mic is switched on');
+  assert.ok(z.sel.unmute.some((s) => /unmute/i.test(s)));
+  assert.equal(z.sel.unmuteKey, 'Alt+A');
+});

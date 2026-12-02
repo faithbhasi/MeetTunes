@@ -4,6 +4,31 @@ All notable changes to MeetTunes. Each release is a git tag (`v0.1.0`, `v0.2.0`,
 version can be viewed or run with `git checkout v0.1.0`, and compared with
 `git diff v0.1.0 v0.2.0`. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.4.0] - 2026-12-02
+
+Second round of fixes from the real Zoom meeting (audio worked, chat reading and Leave did not, bot joined muted).
+
+### Fixed
+- **Chat commands typed in Zoom were still not read.** I cannot see Zoom's real markup, so chat reading no longer relies
+  on it: a second, independent reader looks at the page's *visible text* every 1.5 s (`CHAT_POLL_MS`) for lines that
+  start with the command prefix, including inside open shadow roots. The in-page observer stays the primary reader (it
+  knows the sender); a counter guarantees each command runs exactly once even when both readers see it, and never
+  replays history. Commands from the text reader have no sender, so `COMMAND_ALLOWLIST` cannot match them.
+- **Self-test:** ~8 s after joining the bot checks that it can see its own greeting in the page; if not, the UI chat
+  panel shows a "Chat check" notice. `GET /api/debug/chat` returns what each frame can see.
+- **Leave button did not leave.** (1) Every page operation shared one lock without a timeout, so one hung call blocked
+  Leave forever: operations now time out (20 s) and Leave waits at most ~3 s for the lock before clicking directly.
+  (2) A browser that would not close left the session stuck in "Leaving": closing is bounded to 6 s, then the
+  Chromium processes are killed; pressing Leave again forces it. (3) Zoom's "Leave Meeting" confirmation is now clicked.
+- **Joined muted.** Pre-join "Unmute" is clicked on Zoom's preview, and after joining the bot keeps clicking Unmute
+  until the button is gone (verified, up to ~8 s), then falls back to Zoom's Alt+A shortcut only if the Unmute button is
+  still visibly there. Un-muting when music starts is verified the same way. A host who mutes the bot on purpose is
+  still respected.
+
+### Tests
+- Unit tests 105 -> 113; e2e 52 -> 56 (shadow-DOM chat read once, both readers once, self-test, Leave with a wedged
+  lock). The shadow-DOM test fails with the text reader disabled, so it really exercises it.
+
 ## [0.3.3] - 2026-12-02
 
 Found on a real Zoom meeting with the Docker image.

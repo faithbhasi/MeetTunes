@@ -60,6 +60,8 @@ export const config = {
     selectorsFile: env.SELECTORS_FILE || '',
     allowMockMeeting: bool(env.ALLOW_MOCK_MEETING, false),
     monitorMs: int(env.MONITOR_INTERVAL_MS, 4000),
+    /** How often the bot also reads the meeting page's visible text for commands (0 = off). Independent of chat selectors. */
+    chatPollMs: int(env.CHAT_POLL_MS, 1500),
   },
 
   /** Leave automatically after N minutes with nothing playing and no commands. 0 = never. */
