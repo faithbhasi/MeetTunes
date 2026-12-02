@@ -251,12 +251,20 @@ export class MeetingSession extends EventEmitter {
   /** Browser-level music settings are always on (audioPatch.js); here: the client's own original-sound switch, best effort. */
   async _musicMode(gen) {
     await sleep(2500); // the toolbar and the audio connection settle first
-    const result = await this._exclusive(() => (gen === this.gen && this.state === 'joined' ? this.platform.enableMusicMode(this.page) : 'skipped'));
-    if (result === 'skipped') return;
+    const out = await this._exclusive(async () => {
+      if (gen !== this.gen || this.state !== 'joined') return null;
+      const r = await this.platform.enableMusicMode(this.page);
+      await this.platform.ensureMicLive(this.page, { tries: 2 }); // menu clicking must never leave the bot muted
+      return r;
+    }, 60000);
+    if (!out) return;
     const where = this.info.platformLabel || this.info.platform;
-    const msg = result === 'switched on'
-      ? `Music mode: ${where}'s original-sound switch was turned on (voice processing is off in the browser too).`
-      : `Music mode: voice processing and noise suppression are off and stereo high-bitrate audio is requested. ${where} showed no original-sound switch to turn on - if your meeting has one in its audio settings, enable it by hand (Live view).`;
+    let msg;
+    if (out.result === 'switched on') msg = `Music mode: ${where}'s original-sound option was selected (voice processing is off in the browser too).`;
+    else {
+      msg = `Music mode: voice processing is off and stereo high-bitrate audio is requested, but ${where} showed no original-sound option to select. If the music still sounds thin, open Live view and pick "Original sound for musicians" in the meeting's audio settings.`;
+      if (out.seen && out.seen.length) msg += ` (Controls seen: ${out.seen.join(' | ').slice(0, 500)})`;
+    }
     log.info(msg);
     this.emit('notice', msg);
   }
@@ -540,6 +548,12 @@ export class MeetingSession extends EventEmitter {
   }
 
   /** Per-frame look at the chat selectors + trimmed DOM, to help fix selectors when a platform changes. */
+  /** What a person could click right now (helps tune selectors for a new client version). */
+  async controls() {
+    if (!this.page || this.page.isClosed()) throw new Error('No browser is running');
+    return { platform: this.platform?.id, controls: await this.platform.visibleControls(this.page) };
+  }
+
   async diagnostics() {
     if (!this.page) throw new Error('No browser is running');
     const frames = [];

@@ -19,6 +19,8 @@ import express from 'express';
  *   leaveconfirm=1  Leave asks "Leave Meeting?" first; the meeting is only told we left after confirming
  *   leaveconfirm=2  same, but the confirmation is a generic dialog with a differently-named button (stale selectors)
  *   origsound=1  the audio menu (button #audio-menu) contains an "Original sound for musicians" checkbox
+ *   origsound=3  Zoom-like: audio menu -> "Audio settings" dialog -> Audio tab -> "Original sound for musicians" radio (plus a footer "Audio" button that must NOT be clicked)
+ *   origsound=2  the audio menu exists but only offers Noise removal / Personalized audio isolation
  *   shadow=1   chat lives in a shadow DOM (the in-page observer cannot see it; the text poller can)
  */
 const rooms = new Map();
@@ -60,6 +62,9 @@ input,button,textarea{font:inherit;padding:8px 12px;margin:4px 0}#chat{border:1p
   <p>In meeting <b id="room"></b> as <b id="me"></b> &middot; mic level: <span id="mic-level">0</span> peak: <span id="mic-peak">0</span> &middot; track: <span id="mic-info"></span> <span id="mute-state"></span></p>
   <button id="unmute" hidden>Unmute</button> <button id="join-audio" hidden>Join Audio by Computer</button>
   <button id="open-chat">Chat</button> <button id="leave" aria-label="Leave call">Leave</button> <button id="audio-menu" hidden>^</button><div id="audio-pop" hidden><div id="orig" role="menuitemcheckbox" aria-checked="false">Original sound for musicians</div></div>
+  <button id="audio-footer" hidden>Audio</button>
+  <div id="settings" role="dialog" hidden style="border:1px solid #888;padding:8px;margin:6px 0"><div><span role="tab" id="tab-general">General</span> <span role="tab" id="tab-audio">Audio</span> <button aria-label="Close" id="settings-close">x</button></div>
+    <div id="audio-panel" hidden><label id="lbl-noise"><input type="radio" name="mm" checked> Noise removal (default)</label><br><label id="lbl-orig"><input type="radio" name="mm"> Original sound for musicians</label></div></div>
   <button id="leave-confirm" hidden>Leave Meeting</button>
   <div id="dlg" role="dialog" hidden style="border:1px solid #888;padding:8px;margin:6px 0"><span>Leave the meeting?</span> <button id="dlg-yes">Leave</button> <button id="dlg-no">Cancel</button></div>
   <div id="chat" hidden></div>
@@ -118,8 +123,18 @@ if (q.get('leavehover')) {
   document.addEventListener('mousemove', (e) => document.body.classList.toggle('hover', e.clientY > innerHeight - 140));
 }
 $('#leave').onclick = () => { const c = q.get('leaveconfirm'); if (c === '2') $('#dlg').hidden = false; else if (c) $('#leave-confirm').hidden = false; else goodbye(); };
+if (q.get('origsound') === '3') {
+  $('#orig').outerHTML = '<div role="menuitem" id="to-settings">Audio settings</div>'; $('#audio-footer').hidden = false; window.__footerClicks = 0;
+  $('#audio-footer').onclick = () => { window.__footerClicks++; };
+  $('#to-settings').onclick = () => { $('#settings').hidden = false; $('#audio-pop').hidden = true; };
+  $('#tab-audio').onclick = () => { $('#audio-panel').hidden = false; };
+  $('#lbl-orig').onclick = () => { window.__origsound = true; };
+  $('#settings-close').onclick = () => { $('#settings').hidden = true; };
+}
+if (q.get('origsound')) document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#audio-pop').hidden = true; $('#settings').hidden = true; } }); // menus close on Escape
+if (q.get('origsound') === '2') $('#orig').outerHTML = '<div role="menuitem">Noise removal (default)</div><div role="menuitem">Personalized audio isolation</div>';
 if (q.get('origsound')) { $('#audio-menu').hidden = false; $('#audio-menu').onclick = () => { $('#audio-pop').hidden = !$('#audio-pop').hidden; };
-  $('#orig').onclick = () => { $('#orig').setAttribute('aria-checked', 'true'); window.__origsound = true; $('#audio-pop').hidden = true; }; }
+  if ($('#orig')) $('#orig').onclick = () => { $('#orig').setAttribute('aria-checked', 'true'); window.__origsound = true; $('#audio-pop').hidden = true; }; }
 $('#leave-confirm').onclick = goodbye; $('#dlg-yes').onclick = goodbye; $('#dlg-no').onclick = () => { $('#dlg').hidden = true; };
 </script></main></body></html>`;
 

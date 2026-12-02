@@ -4,6 +4,19 @@ All notable changes to MeetTunes. Each release is a git tag (`v0.1.0`, `v0.2.0`,
 version can be viewed or run with `git checkout v0.1.0`, and compared with
 `git diff v0.1.0 v0.2.0`. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.5.1] - 2026-12-02
+
+### Added
+- **Zoom "Microphone modes" support (fixes thin music / no bass).** Zoom's own "Noise removal: Auto" treats music as
+  noise. After joining, the bot follows routes to **Original sound for musicians** (microphone menu, or
+  More/Audio menu -> Settings -> Audio tab -> the radio; scoped to the settings dialog so the footer "Audio" (mute)
+  button is never clicked), closes the dialog again and makes sure it is still unmuted. Routes are data
+  (`musicMode.paths`), so they can be fixed through `SELECTORS_FILE` without code.
+- When no route completes, the UI notice lists the controls the bot could see where it stopped, and
+  `GET /api/debug/ui` returns the clickable controls on the page, so a stale route can be corrected from facts.
+- **Fidelity test:** tones from 40 Hz to 8 kHz through the whole chain (player, mixer, PulseAudio, the meeting's
+  microphone) arrive at the same level, with a silence control. The bass is not lost on MeetTunes' side.
+
 ## [0.5.0] - 2026-12-02
 
 ### Fixed
