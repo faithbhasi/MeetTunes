@@ -83,6 +83,7 @@ Keyboard: `Space` play/pause, `Shift+←/→` previous/next.
 | `COMMANDS_PER_10S` / `COMMANDS_GLOBAL_PER_10S` | `8` / `20` | Chat command rate limits (per sender / everyone) |
 | `YTDLP_TIMEOUT_SEC` / `YTDLP_CONCURRENCY` | `45` / `3` | yt-dlp timeout and parallelism |
 | `MONITOR_INTERVAL_MS` | `4000` | How often the meeting state is checked |
+| `MUSIC_MODE` | `true` | "Original sound for musicians": stereo high-bitrate Opus plus the client's own original-sound switch where one is found (voice processing is always off) |
 | `CHAT_POLL_MS` | `1500` | How often the bot also reads the page's visible text for chat commands (second reader, independent of chat selectors; `0` = off) |
 | `MUSIC_DIR`, `DATA_DIR` | `/music`, `/data` | Library / settings + browser profile |
 
@@ -103,6 +104,19 @@ without a real call. For real audio on Linux, run `docker/pulse-setup.sh` first 
 ## Testing
 
 `docs/TEST-REPORT.md` lists every function exercised (including the GUI, control by control), the bugs found and fixed, and what is still unverified (real meeting products, real YouTube, Docker build).
+
+## Music quality ("original sound for musicians")
+
+Meeting apps process the microphone for *speech*, which ruins music. MeetTunes works against that in three layers:
+
+1. **All apps (always on):** the browser's echo cancellation, noise suppression, auto gain and voice isolation are
+   switched off for the bot's microphone, in stereo at 48 kHz.
+2. **WebRTC apps - Google Meet, Teams, Webex, Slack huddles (`MUSIC_MODE=true`):** the Opus audio codec is asked for
+   stereo, 256 kbit/s and no discontinuous transmission (which would cut quiet passages).
+3. **The app's own switch (best effort):** after joining, MeetTunes looks for the client's "Original sound" / "Music
+   mode" switch (Zoom: the arrow next to the microphone) and turns it on. The UI chat panel tells you whether it found
+   one. Zoom's web client does its own audio processing outside WebRTC, and not every web client offers the switch;
+   if yours has it in its audio settings, enable it once through **Live view**. Set `MUSIC_MODE=false` to turn 2 and 3 off.
 
 ## Using it from another machine (home server / LAN)
 

@@ -34,6 +34,8 @@ export const config = {
     channels: 2,
     defaultVolume: int(env.DEFAULT_VOLUME, 50),
     maxVolume: int(env.MAX_VOLUME, 100),
+    /** "Original sound for musicians": stereo high-bitrate Opus + the client's own original-sound switch where one is found. Voice processing is always off. */
+    musicMode: bool(env.MUSIC_MODE, true),
   },
 
   media: {

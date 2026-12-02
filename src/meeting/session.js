@@ -10,6 +10,7 @@ import { createPlatform } from './platforms/index.js';
 import { observerInitScript } from './chatObserver.js';
 import { framesOf, findVisible } from './helpers.js';
 import { CommandCounter, visibleCommandLines, chatProbe } from './cmdPoll.js';
+import { audioPatchScript } from './audioPatch.js';
 
 const log = getLog('meeting');
 const VIEWPORT = { width: 1280, height: 800 };
@@ -25,24 +26,6 @@ const withTimeout = (p, ms, what = 'operation') =>
       (e) => (clearTimeout(t), reject(e)),
     );
   });
-
-/**
- * Meeting clients apply echo-cancellation / noise-suppression / AGC to the microphone, which turns music
- * into mush. Force them off for every getUserMedia() / applyConstraints() call made by the page.
- */
-const AUDIO_CONSTRAINT_PATCH = `(() => {
-  const raw = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 };
-  const patch = (c) => (c && c.audio ? { ...c, audio: c.audio === true ? { ...raw } : { ...c.audio, ...raw } } : c);
-  const md = navigator.mediaDevices;
-  if (md && md.getUserMedia) {
-    const orig = md.getUserMedia.bind(md);
-    md.getUserMedia = (c) => orig(patch(c));
-  }
-  const origApply = MediaStreamTrack.prototype.applyConstraints;
-  MediaStreamTrack.prototype.applyConstraints = function (c) {
-    return origApply.call(this, this.kind === 'audio' && c ? { ...c, ...raw } : c);
-  };
-})();`;
 
 /**
  * Owns one Chromium instance and one meeting. Emits:
@@ -129,6 +112,7 @@ export class MeetingSession extends EventEmitter {
       this._set('joined', 'In the meeting', { chatMode: this.chatArmed ? 'armed' : 'unavailable' });
       this._startMonitor(gen);
       this._startChatPoll(gen);
+      if (config.audio.musicMode) this._musicMode(gen).catch((e) => log.warn(`music mode: ${e.message}`));
       this.selfTestTimer = setTimeout(() => this._selfTest(gen).catch(() => {}), 8000);
     } catch (e) {
       if (gen !== this.gen) throw e; // superseded; someone else owns the state now
@@ -179,7 +163,7 @@ export class MeetingSession extends EventEmitter {
       // Only a close we did not cause, for the session that is still current, is a crash.
       if (gen === this.gen && context === this.context && !this.closing && this.active) this._onBrowserGone();
     });
-    await this.context.addInitScript(AUDIO_CONSTRAINT_PATCH);
+    await this.context.addInitScript(audioPatchScript({ musicMode: config.audio.musicMode }));
     await this.context.addInitScript(observerInitScript(this.platform.chatSpec(this.getPrefix())));
     this.page = this.context.pages()[0] || (await this.context.newPage());
     this.page.on('crash', () => gen === this.gen && !this.closing && this._cleanup('The browser tab crashed'));
@@ -264,6 +248,19 @@ export class MeetingSession extends EventEmitter {
     });
   }
 
+  /** Browser-level music settings are always on (audioPatch.js); here: the client's own original-sound switch, best effort. */
+  async _musicMode(gen) {
+    await sleep(2500); // the toolbar and the audio connection settle first
+    const result = await this._exclusive(() => (gen === this.gen && this.state === 'joined' ? this.platform.enableMusicMode(this.page) : 'skipped'));
+    if (result === 'skipped') return;
+    const where = this.info.platformLabel || this.info.platform;
+    const msg = result === 'switched on'
+      ? `Music mode: ${where}'s original-sound switch was turned on (voice processing is off in the browser too).`
+      : `Music mode: voice processing and noise suppression are off and stereo high-bitrate audio is requested. ${where} showed no original-sound switch to turn on - if your meeting has one in its audio settings, enable it by hand (Live view).`;
+    log.info(msg);
+    this.emit('notice', msg);
+  }
+
   /** Re-open the chat panel; whatever it shows afterwards is history, not new commands. */
   async _reopenChat() {
     if (!(await this.platform.openChat(this.page))) return false;
@@ -290,11 +287,19 @@ export class MeetingSession extends EventEmitter {
     this._set('leaving', 'Leaving...');
     const page = this.page;
     if (page && !page.isClosed()) {
-      // Click the client's Leave button politely (serialised with other page input), but never wait long for it:
-      // a stuck chat or monitor operation must not keep the bot in the call.
-      const polite = this._exclusive(() => this.platform.leave(page), 8000).then(() => true, () => false);
-      const done = await Promise.race([polite, sleep(3000).then(() => false)]);
-      if (!done) await withTimeout(this.platform.leave(page), 4000, 'leave click').catch(() => {});
+      // Leave like a person (see Platform.leave) so the meeting does not keep a ghost participant. The click is
+      // serialised with other page input, but a stuck chat/monitor operation must not hold the bot in the call:
+      // if the lock is not ours within 3 s, click directly.
+      let started = false;
+      let result = null;
+      this._exclusive(async () => {
+        started = true;
+        return this.platform.leave(page);
+      }, 25000).then((r) => (result = r), () => (result = false));
+      const t0 = Date.now();
+      while (result === null && (started || Date.now() - t0 < 3000) && Date.now() - t0 < 28000) await sleep(100);
+      if (result === null && !started) result = await withTimeout(this.platform.leave(page), 15000, 'leave').catch(() => false);
+      log.info(result ? 'left the meeting through the client (clean leave)' : 'could not confirm a clean leave - closing the browser');
     }
     await this._cleanup(reason);
   }
