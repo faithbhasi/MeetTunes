@@ -19,6 +19,10 @@ import express from 'express';
  *   leaveconfirm=1  Leave asks "Leave Meeting?" first; the meeting is only told we left after confirming
  *   leaveconfirm=2  same, but the confirmation is a generic dialog with a differently-named button (stale selectors)
  *   origsound=1  the audio menu (button #audio-menu) contains an "Original sound for musicians" checkbox
+ *   origsound=4  Zoom Web App flow: ... Audio tab -> "Background noise suppression" custom dropdown -> "Browser built-in noise suppression"
+ *   origsound=5  same, but the setting is a native <select>
+ *   origsound=6  the real Zoom Web App layout: Settings window with sidebar General/Video/Audio/Statistics/About (plain list items, no ARIA roles)
+ *   and radio buttons "Zoom background noise removal" / "Browser built-in noise suppression"
  *   origsound=3  Zoom-like: audio menu -> "Audio settings" dialog -> Audio tab -> "Original sound for musicians" radio (plus a footer "Audio" button that must NOT be clicked)
  *   origsound=2  the audio menu exists but only offers Noise removal / Personalized audio isolation
  *   shadow=1   chat lives in a shadow DOM (the in-page observer cannot see it; the text poller can)
@@ -63,8 +67,15 @@ input,button,textarea{font:inherit;padding:8px 12px;margin:4px 0}#chat{border:1p
   <button id="unmute" hidden>Unmute</button> <button id="join-audio" hidden>Join Audio by Computer</button>
   <button id="open-chat">Chat</button> <button id="leave" aria-label="Leave call">Leave</button> <button id="audio-menu" hidden>^</button><div id="audio-pop" hidden><div id="orig" role="menuitemcheckbox" aria-checked="false">Original sound for musicians</div></div>
   <button id="audio-footer" hidden>Audio</button>
+  <div id="zsettings" hidden style="border:1px solid #888;padding:8px;margin:6px 0"><b>Settings</b> <button id="zs-close" aria-label="Close">x</button>
+    <ul id="zs-nav"><li>General</li><li>Video</li><li id="zs-audio"><span>Audio</span></li><li>Statistics</li><li>About</li></ul>
+    <div id="zs-panel" hidden><b>Audio Profile</b><br><span>Background noise suppression</span><br>
+      <label><input type="radio" name="zns" id="zns-zoom" checked> Zoom background noise removal</label><br>
+      <label><input type="radio" name="zns" id="zns-browser"> Browser built-in noise suppression</label></div></div>
   <div id="settings" role="dialog" hidden style="border:1px solid #888;padding:8px;margin:6px 0"><div><span role="tab" id="tab-general">General</span> <span role="tab" id="tab-audio">Audio</span> <button aria-label="Close" id="settings-close">x</button></div>
-    <div id="audio-panel" hidden><label id="lbl-noise"><input type="radio" name="mm" checked> Noise removal (default)</label><br><label id="lbl-orig"><input type="radio" name="mm"> Original sound for musicians</label></div></div>
+    <div id="audio-panel" hidden><div id="radios"><label id="lbl-noise"><input type="radio" name="mm" checked> Noise removal (default)</label><br><label id="lbl-orig"><input type="radio" name="mm"> Original sound for musicians</label></div>
+      <div id="ns-custom" hidden><span>Background noise suppression</span> <button id="ns-btn">Zoom background noise removal</button><ul id="ns-list" role="listbox" hidden><li role="option" id="ns-zoom">Zoom background noise removal</li><li role="option" id="ns-browser">Browser built-in noise suppression</li></ul></div>
+      <div id="ns-native" hidden><span>Background noise suppression</span> <select id="ns-select"><option>Zoom background noise removal</option><option>Browser built-in noise suppression</option></select></div></div></div>
   <button id="leave-confirm" hidden>Leave Meeting</button>
   <div id="dlg" role="dialog" hidden style="border:1px solid #888;padding:8px;margin:6px 0"><span>Leave the meeting?</span> <button id="dlg-yes">Leave</button> <button id="dlg-no">Cancel</button></div>
   <div id="chat" hidden></div>
@@ -123,7 +134,22 @@ if (q.get('leavehover')) {
   document.addEventListener('mousemove', (e) => document.body.classList.toggle('hover', e.clientY > innerHeight - 140));
 }
 $('#leave').onclick = () => { const c = q.get('leaveconfirm'); if (c === '2') $('#dlg').hidden = false; else if (c) $('#leave-confirm').hidden = false; else goodbye(); };
-if (q.get('origsound') === '3') {
+if (q.get('origsound') === '6') {
+  window.__nsMode = 'zoom'; window.__footerClicks = 0; $('#audio-footer').hidden = false; $('#audio-footer').onclick = () => { window.__footerClicks++; };
+  $('#orig').outerHTML = '<div role="menuitem" id="to-settings">Audio settings</div>';
+  $('#to-settings').onclick = () => { $('#zsettings').hidden = false; $('#audio-pop').hidden = true; };
+  $('#zs-audio').onclick = () => { $('#zs-panel').hidden = false; };
+  $('#zns-browser').onchange = () => { window.__nsMode = 'browser'; }; $('#zns-zoom').onchange = () => { window.__nsMode = 'zoom'; };
+  $('#zs-close').onclick = () => { $('#zsettings').hidden = true; };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#zsettings').hidden = true; });
+}
+if (['3', '4', '5'].includes(q.get('origsound'))) {
+  const mode = q.get('origsound'); window.__nsMode = 'zoom';
+  if (mode !== '3') { $('#radios').hidden = true; $(mode === '4' ? '#ns-custom' : '#ns-native').hidden = false; }
+  $('#ns-btn').onclick = () => { $('#ns-list').hidden = !$('#ns-list').hidden; };
+  $('#ns-zoom').onclick = () => { window.__nsMode = 'zoom'; $('#ns-btn').textContent = $('#ns-zoom').textContent; $('#ns-list').hidden = true; };
+  $('#ns-browser').onclick = () => { window.__nsMode = 'browser'; $('#ns-btn').textContent = $('#ns-browser').textContent; $('#ns-list').hidden = true; };
+  $('#ns-select').onchange = () => { window.__nsMode = $('#ns-select').value.startsWith('Browser') ? 'browser' : 'zoom'; };
   $('#orig').outerHTML = '<div role="menuitem" id="to-settings">Audio settings</div>'; $('#audio-footer').hidden = false; window.__footerClicks = 0;
   $('#audio-footer').onclick = () => { window.__footerClicks++; };
   $('#to-settings').onclick = () => { $('#settings').hidden = false; $('#audio-pop').hidden = true; };

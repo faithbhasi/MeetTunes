@@ -318,6 +318,17 @@ t('music mode: multi-step route like Zoom (menu -> Audio settings -> Audio tab -
   await ensureIdle();
 });
 
+for (const [flag, what] of [['6', 'the real layout: sidebar list items + radio buttons'], ['4', 'custom dropdown'], ['5', 'native <select>']]) {
+  t(`music mode: Zoom Web App flow - Audio settings -> Audio tab -> Background noise suppression = "Browser built-in noise suppression" (${what})`, async () => {
+    await joined(`&origsound=${flag}`);
+    await until(() => srv.bot.session.page.evaluate(() => window.__nsMode === 'browser'), { timeout: 25000, what: 'browser built-in noise suppression selected' });
+    await until(() => srv.bot.session.page.evaluate(() => (document.querySelector('#settings') || document.querySelector('#zsettings')).hidden), { timeout: 8000, what: 'settings window closed again' });
+    assert.equal(await srv.bot.session.page.evaluate(() => window.__footerClicks), 0, 'the footer Audio (mute) button was not touched');
+    assert.equal(await srv.bot.session.page.evaluate(() => window.__muted !== true), true, 'still unmuted');
+    await ensureIdle();
+  });
+}
+
 t('music mode: a menu without the option is left alone, and the UI is told which controls the bot saw there', async () => {
   const notices = [];
   const on = (m) => notices.push(m);
@@ -326,7 +337,7 @@ t('music mode: a menu without the option is left alone, and the UI is told which
   await until(() => notices.some((m) => /Music mode/.test(m)), { timeout: 15000, what: 'music mode notice' });
   srv.bot.session.off('notice', on);
   const n = notices.find((m) => /Music mode/.test(m));
-  assert.match(n, /no original-sound option/);
+  assert.match(n, /no raw-audio option/);
   assert.match(n, /Controls seen:.*Noise removal.*Personalized audio isolation/, n);
   assert.equal(await srv.bot.session.page.evaluate(() => window.__origsound === true), false, 'nothing was switched');
   assert.equal(await srv.bot.session.page.evaluate(() => window.__muted !== true), true, 'still unmuted');
@@ -340,7 +351,7 @@ t('music mode: a client with no audio menu at all is left alone', async () => {
   await joined();
   await until(() => notices.some((m) => /Music mode/.test(m)), { timeout: 15000, what: 'music mode notice' });
   srv.bot.session.off('notice', on);
-  assert.ok(notices.some((m) => /no original-sound option/.test(m)), notices.join(' | '));
+  assert.ok(notices.some((m) => /no raw-audio option/.test(m)), notices.join(' | '));
   await ensureIdle();
 });
 

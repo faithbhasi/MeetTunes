@@ -4,6 +4,22 @@ All notable changes to MeetTunes. Each release is a git tag (`v0.1.0`, `v0.2.0`,
 version can be viewed or run with `git checkout v0.1.0`, and compared with
 `git diff v0.1.0 v0.2.0`. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.5.2] - 2026-12-02
+
+### Fixed
+- **Zoom still delivered only vocals (no bass, no instruments).** Zoom's web client has no "Original sound" mode; per
+  Zoom's own instructions its Audio Profile offers *Zoom background noise removal* (default, strips everything but
+  voice) or *Browser built-in noise suppression*. After joining, the bot now opens Audio settings -> Audio ->
+  Background noise suppression and picks **Browser built-in noise suppression**; MeetTunes keeps the browser's own
+  suppression off, so nothing processes the audio. The Settings window is found through its sidebar (General / Video /
+  Audio / Statistics / About) because the footer also has an "Audio" button that must never be clicked.
+- New route step `{ label, choose }` picks an option whether it is shown as radio buttons (Zoom's real layout), a native
+  `<select>` or a custom dropdown, and ignores hidden duplicates of the label.
+
+### Tests
+- The mock now reproduces Zoom's real Settings layout (sidebar list items without ARIA roles + radio buttons) plus a
+  custom dropdown and a native select; e2e 62 -> 65.
+
 ## [0.5.1] - 2026-12-02
 
 ### Added

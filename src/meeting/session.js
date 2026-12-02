@@ -260,9 +260,9 @@ export class MeetingSession extends EventEmitter {
     if (!out) return;
     const where = this.info.platformLabel || this.info.platform;
     let msg;
-    if (out.result === 'switched on') msg = `Music mode: ${where}'s original-sound option was selected (voice processing is off in the browser too).`;
+    if (out.result === 'switched on') msg = `Music mode: ${where}'s raw-audio option was selected (original sound / browser noise suppression), and voice processing is off in the browser too.`;
     else {
-      msg = `Music mode: voice processing is off and stereo high-bitrate audio is requested, but ${where} showed no original-sound option to select. If the music still sounds thin, open Live view and pick "Original sound for musicians" in the meeting's audio settings.`;
+      msg = `Music mode: voice processing is off and stereo high-bitrate audio is requested, but ${where} showed no raw-audio option to select. If the music still sounds thin, open Live view, then Audio settings -> Audio, and pick "Browser built-in noise suppression" (or "Original sound for musicians").`;
       if (out.seen && out.seen.length) msg += ` (Controls seen: ${out.seen.join(' | ').slice(0, 500)})`;
     }
     log.info(msg);

@@ -60,7 +60,10 @@ test('Zoom music-mode routes target the labels of Zoom\'s "Microphone modes" and
   assert.ok(routes.length >= 2);
   const flat = JSON.stringify(routes);
   assert.match(flat, /Original sound for musicians/);
-  const audioTabSteps = routes.flatMap((r) => r.filter((step) => step.some((s) => /:(text-is|has-text)\("Audio"\)/.test(s))));
+  assert.match(flat, /Browser built-in noise suppression/, 'Zoom Web App route (Audio Profile -> Background noise suppression)');
+  const audioTabSteps = routes.flatMap((r) => r.filter((step) => Array.isArray(step) && step.some((s) => /"Audio"|aria-label\*="audio"/i.test(s))));
   assert.ok(audioTabSteps.length > 0);
-  for (const step of audioTabSteps) for (const sel of step) assert.match(sel, /dialog|zm-modal/, `scoped to the settings dialog: ${sel}`);
+  // every way of finding the Audio tab must exclude the footer's "Audio" (mute) button: inside the settings dialog,
+  // a real tab role, or located through the sidebar siblings (General / Video / Statistics / About)
+  for (const step of audioTabSteps) for (const sel of step) assert.match(sel, /dialog|zm-modal|\[role="tab"\]|General/, `cannot match the footer button: ${sel}`);
 });

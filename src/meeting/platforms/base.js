@@ -209,6 +209,13 @@ export class Platform {
     for (const route of routes) {
       let done = 0;
       for (const step of route) {
+        if (step && !Array.isArray(step) && step.choose) {
+          // { label, choose }: pick the option called `choose` in the setting called `label`
+          if (!(await pollUntil(() => this.chooseOption(page, step), { timeout: 2500, interval: 400 }))) break;
+          done++;
+          await sleep(600);
+          continue;
+        }
         const el = await pollUntil(() => findVisible(page, step), { timeout: 1500, interval: 150 });
         if (!el) break;
         if (!(await el.click({ timeout: 2000 }).then(() => true, () => false))) break;
@@ -224,6 +231,47 @@ export class Platform {
       if (ok) return { result: 'switched on', seen: null };
     }
     return { result: 'not found', seen };
+  }
+
+  /**
+   * Choose the option whose text contains `choose` for the setting called `label`. Handles the three ways settings
+   * pages show a choice: options already visible (radios/pills), a native <select>, or a custom dropdown that opens
+   * from the button next to its label. Returns true when the option was clicked / selected.
+   */
+  async chooseOption(page, { label = '', choose }) {
+    const q = (t) => JSON.stringify(String(t)); // quoted for :has-text()
+    const optionSel = [`[role="option"]:has-text(${q(choose)})`, `[role="menuitem"]:has-text(${q(choose)})`, `[role="menuitemradio"]:has-text(${q(choose)})`, `[role="radio"]:has-text(${q(choose)})`, `label:has-text(${q(choose)})`, `li:has-text(${q(choose)})`, `button:has-text(${q(choose)})`, `div:text-is(${q(choose)})`, `span:text-is(${q(choose)})`, `xpath=//*[normalize-space(text())=${q(choose)}]/ancestor-or-self::*[.//input[@type="radio"]][1]//input[@type="radio"]`];
+    const clickOption = async () => {
+      const el = await findVisible(page, optionSel);
+      return !!el && (await el.click({ timeout: 2000 }).then(() => true, () => false));
+    };
+    const re = new RegExp(String(choose).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    // 1. a native <select> that offers the option
+    for (const f of framesOf(page)) {
+      const selects = f.locator('select');
+      const n = Math.min(await selects.count().catch(() => 0), 8);
+      for (let i = 0; i < n; i++) {
+        const s = selects.nth(i);
+        if (!(await s.isVisible().catch(() => false))) continue;
+        const hit = (await s.locator('option').allInnerTexts().catch(() => [])).find((t) => re.test(t));
+        if (hit && (await s.selectOption({ label: hit }, { timeout: 2000 }).then(() => true, () => false))) return true;
+      }
+    }
+    // 2. the option is already visible (radios / segmented choice)
+    if (await clickOption()) return true;
+    // 3. a custom dropdown: open it from the control right after its label, then pick the option
+    if (label) {
+      for (const f of framesOf(page)) {
+        const labelEl = f.locator(`:text-is(${q(label)})`).filter({ visible: true }).first(); // hidden duplicates (templates) must not win
+        if (!(await labelEl.isVisible().catch(() => false))) continue;
+        const opener = labelEl.locator('xpath=following::*[self::button or @role="combobox" or @aria-haspopup][1]');
+        if (await opener.click({ timeout: 2000 }).then(() => true, () => false)) {
+          await sleep(400);
+          if (await clickOption()) return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** Labels of the visible buttons / menu items / tabs / switches (what a person could click right now). */

@@ -1,4 +1,5 @@
 import { Platform, GENERIC_LEAVE_CONFIRM, GENERIC_MUSIC_MODE } from './base.js';
+import { SETTINGS_SIDEBAR_AUDIO as ZOOM_SIDEBAR_AUDIO } from './zoom.js';
 import { deepMerge } from '../helpers.js';
 
 /** A tiny fake meeting site served by MeetTunes itself (/dev/mock-meeting). Used for tests and demos. */
@@ -25,6 +26,8 @@ export class MockMeeting extends Platform {
       paths: [
         [['#audio-menu'], GENERIC_MUSIC_MODE],
         [['#audio-menu'], ['[role="menuitem"]:has-text("Audio settings")'], ['[role="dialog"] [role="tab"]:has-text("Audio")'], ['[role="dialog"] label:has-text("Original sound for musicians")']],
+        [['#audio-menu'], ['[role="menuitem"]:has-text("Audio settings")'], ['[role="dialog"] [role="tab"]:has-text("Audio")'], { label: 'Background noise suppression', choose: 'Browser built-in noise suppression' }],
+        [['#audio-menu'], ['[role="menuitem"]:has-text("Audio settings")'], [ZOOM_SIDEBAR_AUDIO], { label: 'Background noise suppression', choose: 'Browser built-in noise suppression' }],
       ],
     },
     unmute: ['#unmute'],

@@ -113,14 +113,17 @@ Meeting apps process the microphone for *speech*, which ruins music. MeetTunes w
    switched off for the bot's microphone, in stereo at 48 kHz.
 2. **WebRTC apps - Google Meet, Teams, Webex, Slack huddles (`MUSIC_MODE=true`):** the Opus audio codec is asked for
    stereo, 256 kbit/s and no discontinuous transmission (which would cut quiet passages).
-3. **The app's own microphone mode (best effort):** this is the one that fixes "no bass / thin music" in Zoom, whose
-   own noise removal (default: "Noise removal - Auto") treats music as noise. After joining, MeetTunes follows
-   routes to the client's "Original sound for musicians" option (Zoom: microphone menu, or Settings -> Audio ->
-   Microphone modes) and the UI chat panel says whether it worked. If the route does not match your client, the
-   notice lists the controls the bot saw (also `GET /api/debug/ui`), and you can fix it without code through
-   `SELECTORS_FILE` (a route is a list of steps; a step is a list of alternative selectors, clicked in order):
+3. **The app's own audio setting (best effort):** this is what fixes "only vocals, no bass or instruments" in Zoom.
+   Zoom's default "Zoom background noise removal" treats everything except a voice as noise. After joining, MeetTunes
+   opens Zoom's **Audio settings -> Audio -> Audio Profile -> Background noise suppression** and selects
+   **Browser built-in noise suppression** (the steps Zoom documents for its Web App). Zoom then stops processing the
+   audio itself and leaves it to the browser - whose noise suppression MeetTunes keeps switched off (layer 1), so
+   the music arrives untouched. (If a client offers "Original sound for musicians" instead, that is selected.) The UI chat
+   panel says whether it worked. If the route does not match your client, the notice lists the controls the bot saw
+   (also `GET /api/debug/ui`), and you can fix it without code through `SELECTORS_FILE` (a route is a list of steps;
+   a step is a list of alternative selectors clicked in order, or `{ "label": ..., "choose": ... }` to pick an option):
    ```json
-   { "zoom": { "musicMode": { "paths": [[["button#audio-arrow"], ["text=Audio settings"], ["[role=dialog] >> text=Audio"], ["[role=dialog] >> text=Original sound for musicians"]]] } } }
+   { "zoom": { "musicMode": { "paths": [[["#audioOptionMenu"], ["text=Audio settings"], ["[role=tab] >> text=Audio"], { "label": "Background noise suppression", "choose": "Browser built-in noise suppression" }]] } } }
    ```
    Not every web client offers such a mode; if yours does not, pick it once by hand through **Live view**. Set
    `MUSIC_MODE=false` to turn layers 2 and 3 off.
