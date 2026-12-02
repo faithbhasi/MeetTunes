@@ -4,6 +4,14 @@ All notable changes to MeetTunes. Each release is a git tag (`v0.1.0`, `v0.2.0`,
 version can be viewed or run with `git checkout v0.1.0`, and compared with
 `git diff v0.1.0 v0.2.0`. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.3.0] - 2026-12-02
+
+### Changed
+- **Default web UI port is now 7007** (was 3000, which many dev tools use). Changed in the app (`PORT`), the
+  Docker image, `docker-compose.yml`, the README, the security notes and the tests. The compose file still
+  publishes on `127.0.0.1` only; the host-side port can be changed with `MEETTUNES_PORT` in `.env`.
+  Upgrading: open `http://localhost:7007`; if you set `PORT=3000` yourself nothing changes for you.
+
 ## [0.2.0] - 2026-10-08
 
 ### Security

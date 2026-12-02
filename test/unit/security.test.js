@@ -103,7 +103,7 @@ test('library: path traversal, odd names and non-audio uploads are refused', asy
 });
 
 test('SSRF: private / metadata / file URLs are refused for playback, joining and remote navigation', async () => {
-  for (const u of ['http://127.0.0.1/a.mp3', 'http://169.254.169.254/latest/meta-data/', 'http://localhost:3000/', 'file:///etc/passwd', 'http://[::1]/x.mp3', 'http://10.0.0.5/x', 'ftp://example.com/x.mp3']) {
+  for (const u of ['http://127.0.0.1/a.mp3', 'http://169.254.169.254/latest/meta-data/', 'http://localhost:7007/', 'file:///etc/passwd', 'http://[::1]/x.mp3', 'http://10.0.0.5/x', 'ftp://example.com/x.mp3']) {
     const q = await req('/api/queue/add', { method: 'POST', body: { query: u } });
     assert.equal(q.status, 400, 'queue ' + u);
     const j = await req('/api/join', { method: 'POST', body: { url: u } });

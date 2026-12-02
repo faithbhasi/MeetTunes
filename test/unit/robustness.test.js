@@ -248,3 +248,10 @@ test('volume is remembered across restarts (and clamped to the allowed range)', 
   assert.equal(c.settings.prefix, '!');
   await c.shutdown();
 });
+
+test('default web UI port is 7007 (and PORT still overrides it)', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const run = (env) => spawnSync(process.execPath, ['-e', "import('./src/config.js').then(m=>console.log(m.config.port))"], { env: { ...process.env, PORT: '', ...env }, encoding: 'utf8' }).stdout.trim();
+  assert.equal(run({}), '7007');
+  assert.equal(run({ PORT: '8123' }), '8123');
+});

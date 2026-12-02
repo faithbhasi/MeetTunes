@@ -24,11 +24,11 @@ RUN useradd -m -u 1001 mt && mkdir -p /data /music && chown -R mt:mt /data /musi
 USER mt
 
 ENV NODE_ENV=production \
-    PORT=3000 HOST=0.0.0.0 \
+    PORT=7007 HOST=0.0.0.0 \
     DATA_DIR=/data MUSIC_DIR=/music \
     AUDIO_SINK=pulse HEADLESS=false \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 VOLUME ["/data", "/music"]
-EXPOSE 3000
+EXPOSE 7007
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD curl -fsS -u ":${UI_PASSWORD:-}" http://127.0.0.1:${PORT}/api/settings >/dev/null || exit 1
 ENTRYPOINT ["/usr/bin/tini", "--", "/app/docker/entrypoint.sh"]
