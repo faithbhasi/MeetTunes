@@ -4,6 +4,19 @@ All notable changes to MeetTunes. Each release is a git tag (`v0.1.0`, `v0.2.0`,
 version can be viewed or run with `git checkout v0.1.0`, and compared with
 `git diff v0.1.0 v0.2.0`. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.5.3] - 2026-12-18
+
+### Fixed
+- **Container crash-looped with "pulseaudio did not start" after the Docker host rebooted.** A plain container restart
+  keeps `/tmp`, so PulseAudio's old pid file and socket from the unclean stop were still in `$XDG_RUNTIME_DIR/pulse`;
+  the old PID was reused by another process, PulseAudio thought it was already running and exited. The entrypoint now
+  clears PulseAudio's runtime files, and Xvfb's display lock (which goes stale the same way), before starting them.
+  Recreating the container (`docker compose up -d --force-recreate`) also cleared it, which is why it only showed up
+  after reboots.
+
+### Tests
+- Unit test checks the entrypoint removes the stale PulseAudio and Xvfb files before starting them.
+
 ## [0.5.2] - 2026-12-02
 
 ### Fixed

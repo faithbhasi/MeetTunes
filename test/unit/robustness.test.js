@@ -263,3 +263,15 @@ test('docker entrypoint exports XDG_RUNTIME_DIR itself before starting PulseAudi
   assert.ok(exportAt > -1 && setupAt > -1 && exportAt < setupAt, 'XDG_RUNTIME_DIR must be exported by the entrypoint before pulse-setup.sh runs');
   assert.match(sh, /exec node/, 'node must be started from the same environment (exec, no subshell)');
 });
+
+test('docker entrypoint clears stale PulseAudio and Xvfb runtime files before starting them (survive a container restart)', () => {
+  const sh = fs.readFileSync(new URL('../../docker/entrypoint.sh', import.meta.url), 'utf8');
+  const exportAt = sh.indexOf('export XDG_RUNTIME_DIR');
+  const cleanAt = sh.indexOf('rm -rf "$XDG_RUNTIME_DIR/pulse"');
+  const setupAt = sh.indexOf('/app/docker/pulse-setup.sh');
+  const xvfbAt = sh.indexOf('Xvfb "$DISPLAY"');
+  assert.ok(cleanAt > exportAt, 'cleanup must run after XDG_RUNTIME_DIR is set');
+  assert.ok(cleanAt < setupAt, 'stale PulseAudio pid/socket must be removed before pulse-setup.sh starts PulseAudio');
+  const xlockAt = sh.indexOf('/tmp/.X99-lock');
+  assert.ok(xlockAt > -1 && xlockAt < xvfbAt, 'stale Xvfb lock must be removed before Xvfb starts');
+});

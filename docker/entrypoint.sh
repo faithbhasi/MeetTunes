@@ -8,6 +8,13 @@ export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-$(id -u)}"
 mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 export PULSE_SERVER="${PULSE_SERVER:-unix:$XDG_RUNTIME_DIR/pulse/native}"
 
+# After an unclean stop (e.g. the Docker host rebooting) a plain container restart keeps /tmp, so PulseAudio's old pid
+# file and socket are still there. The old PID is often reused by another process, PulseAudio decides it is already
+# running and exits, and the container crash-loops with "pulseaudio did not start". Xvfb's display lock goes stale
+# the same way. Nothing can be running yet at this point, so clear them all.
+rm -rf "$XDG_RUNTIME_DIR/pulse" "$HOME"/.config/pulse/*-runtime 2>/dev/null || true
+rm -f /tmp/.X99-lock /tmp/.X11-unix/X99 2>/dev/null || true
+
 # 1. virtual audio devices (music sink -> virtual microphone)
 /app/docker/pulse-setup.sh
 
