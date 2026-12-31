@@ -1,7 +1,7 @@
 services:
   meettunes:
     build: .
-    image: meettunes:latest
+    image: ghcr.io/faithbhasi/meettunes:latest   # published on every merge to main; "up --build" builds it here instead
     container_name: meettunes
     restart: unless-stopped
     ports:
