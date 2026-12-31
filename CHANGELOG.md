@@ -4,6 +4,17 @@ All notable changes to MeetTunes. Each release is a git tag (`v0.1.0`, `v0.2.0`,
 version can be viewed or run with `git checkout v0.1.0`, and compared with
 `git diff v0.1.0 v0.2.0`. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.5.4] - 2026-12-31
+
+### Fixed
+- **yt-dlp was never updated at container start.** `yt-dlp -U` replaces its own file, but that file was in
+  `/usr/local/bin`, owned by root, while the container runs as `mt`. The update failed every time and the error was
+  hidden, so the version stayed the one from the image build. An old yt-dlp can end in "no audio received". It now
+  lives in `/opt/yt-dlp`, owned by `mt`, and the result of the update is written to the container log.
+
+### Tests
+- Unit test checks that `mt` owns the yt-dlp folder and that a failed update is logged.
+
 ## [0.5.3] - 2026-12-18
 
 ### Fixed

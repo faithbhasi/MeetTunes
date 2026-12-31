@@ -72,7 +72,7 @@ Keyboard: `Space` play/pause, `Shift+←/→` previous/next.
 | `SEARCH_PROVIDER` | `youtube` | `youtube` or `soundcloud` (also `#play sc: query`) |
 | `YTDLP_ARGS` | | Extra yt-dlp args, e.g. `--js-runtimes node` |
 | `YTDLP_COOKIES` | | Cookies file for yt-dlp (helps with YouTube bot checks) |
-| `YTDLP_AUTO_UPDATE` | `true` | `yt-dlp -U` at container start |
+| `YTDLP_AUTO_UPDATE` | `true` | Check for a newer yt-dlp and install it at every container start (result in `docker logs`) |
 | `JOIN_TIMEOUT_SEC` | `600` | How long to wait in a lobby |
 | `AUTO_LEAVE_IDLE_MIN` | `0` | Leave after N idle minutes (0 = never) |
 | `SELECTORS_FILE` | | JSON overriding per-platform selectors |

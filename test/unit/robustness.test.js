@@ -275,3 +275,12 @@ test('docker entrypoint clears stale PulseAudio and Xvfb runtime files before st
   const xlockAt = sh.indexOf('/tmp/.X99-lock');
   assert.ok(xlockAt > -1 && xlockAt < xvfbAt, 'stale Xvfb lock must be removed before Xvfb starts');
 });
+
+test('docker: yt-dlp lives in a folder the unprivileged user owns, so the update at start can replace it, and a failure is logged', () => {
+  const dockerfile = fs.readFileSync(new URL('../../Dockerfile', import.meta.url), 'utf8');
+  const dir = /-o (\S+)\/yt-dlp\b/.exec(dockerfile)[1];
+  assert.match(dockerfile, new RegExp(`chown -R mt:mt [^\\n]*${dir}(\\s|$)`, 'm'), 'yt-dlp -U needs write access to its own file and folder');
+  assert.match(dockerfile, new RegExp(`PATH=${dir}:`), 'yt-dlp must be on PATH');
+  const sh = fs.readFileSync(new URL('../../docker/entrypoint.sh', import.meta.url), 'utf8');
+  assert.match(sh, /yt-dlp -U \|\| echo/, 'the result of the update must be visible in the container log');
+});

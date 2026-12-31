@@ -27,7 +27,7 @@ fi
 
 # 3. keep yt-dlp fresh (best effort)
 if [ "${YTDLP_AUTO_UPDATE:-true}" = "true" ]; then
-  yt-dlp -U >/dev/null 2>&1 || true
+  yt-dlp -U || echo "yt-dlp was not updated, starting with the installed version" >&2
 fi
 
 # Chromium keeps stale lock files in a persisted profile after an unclean stop
