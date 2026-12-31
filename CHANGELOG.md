@@ -4,6 +4,12 @@ All notable changes to MeetTunes. Each release is a git tag (`v0.1.0`, `v0.2.0`,
 version can be viewed or run with `git checkout v0.1.0`, and compared with
 `git diff v0.1.0 v0.2.0`. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.5.5] - 2026-12-31
+
+### Added
+- Every merge to `main` publishes the image as `ghcr.io/faithbhasi/meettunes:latest` (amd64), so
+  `docker compose pull && docker compose up -d` updates without building. Pull requests build it without publishing.
+
 ## [0.5.4] - 2026-12-31
 
 ### Fixed
