@@ -4,6 +4,18 @@ All notable changes to MeetTunes. Each release is a git tag (`v0.1.0`, `v0.2.0`,
 version can be viewed or run with `git checkout v0.1.0`, and compared with
 `git diff v0.1.0 v0.2.0`. Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.5.6] - 2026-12-31
+
+### Fixed
+- **Zoom: "showed no raw-audio option to select".** Zoom's web client can open a small audio panel that only shows
+  *Noise removal (default)*; its other settings are behind **Open all settings**, which the bot never clicked. It now
+  goes through that button to the Audio settings and looks for *Browser built-in noise suppression* / *Original sound
+  for musicians* there. Not yet confirmed in a real Zoom meeting.
+- The "Controls seen" list in the notice is no longer cut off at 500 characters (now 1500).
+
+### Tests
+- Unit tests drive the Zoom routes through a copy of that panel.
+
 ## [0.5.5] - 2026-12-31
 
 ### Added
